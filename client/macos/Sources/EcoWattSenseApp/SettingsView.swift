@@ -62,6 +62,7 @@ struct SettingsButton: View {
             Image(systemName: "gearshape")
         }
         .buttonStyle(.plain)
+        .focusable(false)
         .help("Settings (⌘,)")
     }
 

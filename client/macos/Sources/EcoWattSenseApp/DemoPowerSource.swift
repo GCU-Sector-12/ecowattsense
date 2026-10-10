@@ -23,7 +23,7 @@ struct DemoPowerSource: PowerSource {
         }
     }
 
-    private static func sample(at tick: Double) -> PowerSample {
+    static func sample(at tick: Double) -> PowerSample {
         PowerSample(
             elapsedSeconds: 1,
             cpuMillijoules: 3000 + 900 * sin(tick / 7) + 250 * sin(tick * 1.7),

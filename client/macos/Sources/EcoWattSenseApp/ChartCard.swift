@@ -4,11 +4,12 @@ import SwiftUI
 struct ChartCard: View {
     let points: [PowerPoint]
     let minutes: Int
+    let title: String
 
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                CardTitle(text: "Total power, last \(minutes) min")
+                CardTitle(text: "\(title), last \(minutes) min")
                 chart
             }
         }

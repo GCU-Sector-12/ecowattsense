@@ -1,3 +1,4 @@
+import EcoWattSenseCore
 import Foundation
 
 enum Format {
@@ -10,5 +11,28 @@ enum Format {
     static func pence(_ pence: Double) -> String {
         guard pence >= 100 else { return String(format: "%.1f p", pence) }
         return String(format: "£%.2f", pence / 100)
+    }
+
+    /// 192 -> "3 h 12 min", 45 -> "45 min"
+    static func duration(minutes: Int) -> String {
+        guard minutes >= 60 else { return "\(minutes) min" }
+        return "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    /// Two short lines for the "From the wall" card.
+    static func powerSource(_ snapshot: SystemPowerSnapshot) -> String {
+        switch snapshot.state {
+        case .battery:
+            let left = snapshot.minutesRemaining.map { ", \(duration(minutes: $0)) left" } ?? ""
+            return "On battery, \(snapshot.batteryPercent)%\(left)\n"
+                + "The battery gives \(watts(abs(snapshot.batteryMilliwatts)))"
+        case .charging:
+            let full = snapshot.minutesToFull.map { ", full in \(duration(minutes: $0))" } ?? ""
+            return "Charging, \(snapshot.batteryPercent)%\(full)\n"
+                + "\(watts(snapshot.batteryMilliwatts)) goes into the battery"
+        case .pluggedIn:
+            return "Plugged in, \(snapshot.batteryPercent)%\n"
+                + "The battery is not charging"
+        }
     }
 }

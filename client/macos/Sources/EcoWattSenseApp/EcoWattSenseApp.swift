@@ -18,7 +18,7 @@ struct EcoWattSenseApp: App {
         WindowGroup("EcoWattSense") {
             ContentView(model: model)
                 .environmentObject(settings)
-                .frame(minWidth: 760, minHeight: 640)
+                .frame(minWidth: 780, minHeight: 760)
                 .task { applyLaunchFlags() }
         }
         .windowResizability(.contentMinSize)
@@ -28,9 +28,11 @@ struct EcoWattSenseApp: App {
         }
     }
 
-    /// Flags for looking at the UI. Start the app with `-demo YES` (synthetic
-    /// data, starts by itself, no password) and `-showSettings YES`.
+    /// The whole Mac reading needs no password, so it starts with the app.
+    /// Flags for looking at the UI: `-demo YES` (synthetic data, CPU/GPU detail
+    /// starts by itself too), `-demoPower battery|charging|plugged`, `-showSettings YES`.
     private func applyLaunchFlags() {
+        model.startSystem()
         if model.isDemo { model.start() }
         guard UserDefaults.standard.bool(forKey: "showSettings") else { return }
         SettingsButton.openSettings()
