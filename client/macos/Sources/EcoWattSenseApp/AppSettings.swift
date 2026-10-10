@@ -35,11 +35,18 @@ final class AppSettings: ObservableObject {
 
     /// Shown until the user picks something else.
     static let defaultChartSeries: Set<ChartSeries> = [.wholeMac]
+    /// The app lives in the menu bar too, and closing the window does not quit it.
+    static let defaultShowInMenuBar = true
+    /// Off, because a full menu bar can hide our item (a MacBook with a notch does that).
+    /// With the Dock icon gone as well there would be no way back to the window.
+    static let defaultHideDockIcon = false
 
     private enum Key {
         static let appearance = "appearance"
         static let chartMinutes = "chartMinutes"
         static let chartSeries = "chartSeries"
+        static let showInMenuBar = "showInMenuBar"
+        static let hideDockIcon = "hideDockIcon"
         static let pencePerKilowattHour = "pencePerKilowattHour"
     }
 
@@ -75,10 +82,47 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    private let defaults: UserDefaults
+    /// With it on, the menu bar shows the power and closing the window only hides the app.
+    @Published var showInMenuBar: Bool {
+        didSet { defaults.set(showInMenuBar, forKey: Key.showInMenuBar) }
+    }
 
-    init(defaults: UserDefaults = .standard) {
+    /// Needs the menu bar item. The Dock icon goes away while the window is closed.
+    @Published var hideDockIcon: Bool {
+        didSet { defaults.set(hideDockIcon, forKey: Key.hideDockIcon) }
+    }
+
+    /// The system decides, not us: this is what the login items of the Mac say.
+    @Published private(set) var launchAtLogin: Bool
+    @Published private(set) var launchAtLoginMessage: String?
+
+    private let defaults: UserDefaults
+    private let loginItem: LoginItem
+
+    /// For the app delegate, which has no settings object but must know before the window closes.
+    static func menuBarEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        flag(Key.showInMenuBar, in: defaults, default: defaultShowInMenuBar)
+    }
+
+    /// A saved yes or no. `bool(forKey:)` also reads a launch argument like `-key NO`, which
+    /// arrives as text. nil in the store means "never set", so the default counts.
+    private static func flag(_ key: String, in defaults: UserDefaults, default fallback: Bool) -> Bool {
+        guard defaults.object(forKey: key) != nil else { return fallback }
+        return defaults.bool(forKey: key)
+    }
+
+    /// True when the Dock icon should go while no window is open.
+    static func hidesDockIcon(in defaults: UserDefaults = .standard) -> Bool {
+        let wanted = flag(Key.hideDockIcon, in: defaults, default: defaultHideDockIcon)
+        return wanted && menuBarEnabled(in: defaults)
+    }
+
+    init(defaults: UserDefaults = .standard, loginItem: LoginItem = SystemLoginItem()) {
         self.defaults = defaults
+        self.loginItem = loginItem
+        launchAtLogin = loginItem.isEnabled
+        showInMenuBar = Self.menuBarEnabled(in: defaults)
+        hideDockIcon = Self.flag(Key.hideDockIcon, in: defaults, default: Self.defaultHideDockIcon)
         appearance = AppearanceChoice(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
 
         let minutes = defaults.integer(forKey: Key.chartMinutes)
@@ -90,6 +134,19 @@ final class AppSettings: ObservableObject {
         pencePerKilowattHour = max(0, price ?? Self.defaultPencePerKilowattHour)
 
         applyAppearance()
+    }
+
+    /// Asks macOS to start the app at login, or to stop doing it. Shows what went wrong.
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try loginItem.setEnabled(enabled)
+            launchAtLoginMessage = loginItem.needsApproval
+                ? "Allow EcoWattSense in System Settings > General > Login Items."
+                : nil
+        } catch {
+            launchAtLoginMessage = error.localizedDescription
+        }
+        launchAtLogin = loginItem.isEnabled
     }
 
     /// Shows or hides one line of the chart.

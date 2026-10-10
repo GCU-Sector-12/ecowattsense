@@ -67,6 +67,28 @@ Not by themselves. We measured it, and the app corrects for it.
   `Tools/sync-check/run.sh` (asks for the administrator password, about 80 s, prints the best
   shift). Watch the balance live with `.build/debug/ewsprobe --watch 20`.
 
+## Menu bar, Dock and start at login
+
+- **Menu bar:** the power of the whole Mac sits in the menu bar (leaf icon and watts). Click it for
+  a small window with the readings, "Open EcoWattSense", "Settings…" and "Quit".
+  A MacBook with a notch hides menu bar items that do not fit. If your menu bar is full, the new
+  item may not show. Drag other items out with ⌘, or quit some menu bar apps.
+- **Hide to the menu bar:** the red button, ⌘W and the arrow button in the header only HIDE the
+  window. The app keeps measuring. A click on the Dock icon, or "Open EcoWattSense", brings it back.
+  Quit from the menu bar item, the Dock icon menu, or ⌘Q. With "Show power in the menu bar" off,
+  the red button quits the app, as before.
+- **Hide the Dock icon (off by default):** while the window is hidden only the menu bar item is
+  left. Turn it on only if you can see the menu bar item, or there is no way back to the window.
+- **Start at login:** Settings > Startup. It uses the login items of macOS, so macOS may ask you to
+  allow it in System Settings > General > Login Items. The app should stay in one place:
+  `Scripts/install-app.sh` copies it to `~/Applications`.
+- **Icon:** `AppBundle/AppIcon.icns`, made by `swift Scripts/make-icon.swift`.
+
+Why the window is hidden and not closed: SwiftUI loops forever (stack overflow) when a window it saw
+closed is shown again, and SwiftUI's `MenuBarExtra` made it loop at launch (1 crash in 6 to 20 starts).
+So the menu bar item is plain AppKit (`StatusItemController`), the models are not `@StateObject`s of
+the App, and the window is hidden with `orderOut`.
+
 ## Settings (menu EcoWattSense > Settings, or the gear button)
 
 - Appearance: Match macOS (default, dark mode follows the Mac), Light, Dark
@@ -86,6 +108,8 @@ open -n .build/EcoWattSense.app --args -demo YES                      # syntheti
 open -n .build/EcoWattSense.app --args -demo YES -demoPower charging  # or: plugged
 open -n .build/EcoWattSense.app --args -demo YES -appearance dark     # force a theme
 open -n .build/EcoWattSense.app --args -demo YES -showSettings YES    # open Settings
+open -n .build/EcoWattSense.app --args -closeWindowAfter 4 -reopenAfter 3   # try hide and show
+open -n .build/EcoWattSense.app --args -showInMenuBar NO -hideDockIcon YES  # settings from the command line
 open -n .build/EcoWattSense.app --args -demo YES -chartSeries wholeMac,wall,cpu,rest   # pick chart lines
 
 .build/debug/ewsprobe --system      # print the whole Mac reading in the terminal (no root)

@@ -5,21 +5,20 @@ import Foundation
 /// only move while powermetrics runs (see `PowermetricsPump`). If they do not move,
 /// this source ends with `countersNotUpdating`.
 ///
-/// With `withPump` it starts a powermetrics through the passwordless sudo rule to
-/// keep the counters moving.
+/// With `pump` it starts a root powermetrics next to it to keep the counters moving.
 public struct IOReportPowerSource: PowerSource {
     /// The window of a sample ends when we read it.
     public let arrivalDelay: TimeInterval = 0
-    /// Run powermetrics next to it, to keep the counters moving.
-    public let withPump: Bool
+    /// How to start a root powermetrics next to it, to keep the counters moving. nil: none.
+    public let pump: PumpKind?
 
     /// How often the counters are read. A sample comes about once per second.
     private static let pollInterval: UInt64 = 125_000_000
     /// If the CPU counter does not move for this long, IOReport does not work here.
     private static let frozenAfter: TimeInterval = 5
 
-    public init(withPump: Bool = false) {
-        self.withPump = withPump
+    public init(pump: PumpKind? = nil) {
+        self.pump = pump
     }
 
     public func samples() -> AsyncThrowingStream<PowerSample, Error> {
@@ -31,15 +30,20 @@ public struct IOReportPowerSource: PowerSource {
         }
     }
 
+    private func startPump() async throws -> (any Pump)? {
+        guard let pump else { return nil }
+        return try await PowermetricsPump.start(pump)
+    }
+
     private func poll(into continuation: AsyncThrowingStream<PowerSample, Error>.Continuation) async {
-        let pump: PowermetricsPump?
+        let runningPump: (any Pump)?
         do {
-            pump = withPump ? try PowermetricsPump() : nil
+            runningPump = try await startPump()
         } catch {
             continuation.finish(throwing: error)
             return
         }
-        defer { pump?.stop() }
+        defer { runningPump?.stop() }
 
         let reader: IOReportReader
         do {
@@ -54,7 +58,7 @@ public struct IOReportPowerSource: PowerSource {
         var lastMove = Date()
         while !Task.isCancelled {
             let now = Date()
-            if let error = pump?.failure {
+            if let error = runningPump?.failure {
                 continuation.finish(throwing: error)
                 return
             }

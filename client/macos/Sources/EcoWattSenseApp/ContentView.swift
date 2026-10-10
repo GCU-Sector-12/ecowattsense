@@ -10,6 +10,7 @@ struct ContentView: View {
             content
         }
         .background(Palette.page)
+        .background(WindowReader())
     }
 
     @ViewBuilder private var content: some View {
@@ -32,6 +33,7 @@ struct HeaderBar: View {
             Text("EcoWattSense").font(.system(size: 17, weight: .semibold))
             Spacer()
             Text(statusText).font(.system(size: 13)).opacity(0.75)
+            HideToMenuBarButton()
             SettingsButton()
         }
         .foregroundStyle(Color.white)

@@ -221,3 +221,30 @@ private struct SampleThenFailureSource: PowerSource {
     #expect(model.latest == nil)
     #expect(model.breakdown == nil)
 }
+
+@MainActor @Test func whenTheUserCancelsThePasswordTheNextSourceDoesNotAskAgain() async {
+    let model = LivePowerModel(
+        sources: [],
+        fallbackSources: [
+            FailingChipSource(error: PowerMetricsError.adminCancelled),
+            FakeChipSource(items: [chips]),
+        ],
+        systemSource: FakeSystemSource(items: [], error: SystemPowerError.noBattery)
+    )
+    model.startChipsWithPassword()
+    await waitForStatus(model) { if case .failed = $0 { return true } else { return false } }
+
+    #expect(model.latest == nil)          // the second source never ran
+    #expect(model.canUsePowermetrics)     // and the user can try again
+}
+
+@MainActor @Test func theButtonIsOnlyOfferedWhenThereIsAFallback() {
+    let without = chain([])
+    let with = LivePowerModel(
+        sources: [],
+        fallbackSources: [FakeChipSource(items: [])],
+        systemSource: FakeSystemSource(items: [], error: nil)
+    )
+    #expect(!without.canUsePowermetrics)
+    #expect(with.canUsePowermetrics)
+}

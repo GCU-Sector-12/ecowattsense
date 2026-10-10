@@ -54,6 +54,11 @@ struct ChartCard: View {
         return low...high
     }
 
+    /// The time span of the chart. It never moves back (see `ChartWindow`).
+    private var xRange: ClosedRange<Date> {
+        ChartWindow.span(of: points, minutes: minutes) ?? Date()...Date().addingTimeInterval(1)
+    }
+
     private var hasNegative: Bool {
         yRange.lowerBound < 0
     }
@@ -69,12 +74,17 @@ struct ChartCard: View {
         }
         .chartForegroundStyleScale(domain: visible.map(\.title), range: visible.map(\.color))
         .chartYScale(domain: yRange)
+        .chartXScale(domain: xRange)
         .chartXAxis(.hidden)
         .chartYAxis {
             AxisMarks(position: .leading) { value in
                 AxisGridLine().foregroundStyle(Palette.chartGrid)
-                AxisValueLabel("\(value.as(Double.self) ?? 0, specifier: "%.0f") W")
-                    .foregroundStyle(Palette.muted)
+                AxisValueLabel {
+                    // A fixed width, so the plot does not shift when "5 W" becomes "10 W".
+                    Text("\(value.as(Double.self) ?? 0, specifier: "%.0f") W")
+                        .frame(width: 42, alignment: .trailing)
+                        .foregroundStyle(Palette.muted)
+                }
             }
         }
         .chartLegend(position: .bottom, alignment: .leading)

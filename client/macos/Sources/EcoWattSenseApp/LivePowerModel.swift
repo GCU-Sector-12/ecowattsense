@@ -39,7 +39,8 @@ final class LivePowerModel: ObservableObject {
 
     /// Tried in this order. The first one that works is used.
     private let sources: [PowerSource]
-    private let fallbackSource: PowerSource?
+    /// Tried when the user asks to use the administrator password for this session.
+    private let fallbackSources: [PowerSource]
     private let systemSource: SystemPowerSource
     private let historyWindow: TimeInterval = 300  // keep 5 minutes
     private var task: Task<Void, Never>?
@@ -57,26 +58,22 @@ final class LivePowerModel: ObservableObject {
 
     init(
         sources: [PowerSource],
-        fallbackSource: PowerSource? = nil,
+        fallbackSources: [PowerSource] = [],
         systemSource: SystemPowerSource,
         isDemo: Bool = false
     ) {
         self.sources = sources
-        self.fallbackSource = fallbackSource
+        self.fallbackSources = fallbackSources
         self.systemSource = systemSource
         self.isDemo = isDemo
     }
 
     convenience init(
         source: PowerSource,
-        fallbackSource: PowerSource? = nil,
         systemSource: SystemPowerSource,
         isDemo: Bool = false
     ) {
-        self.init(
-            sources: [source], fallbackSource: fallbackSource,
-            systemSource: systemSource, isDemo: isDemo
-        )
+        self.init(sources: [source], systemSource: systemSource, isDemo: isDemo)
     }
 
     /// Real sources, or demo sources when the app starts with `-demo YES`.
@@ -85,11 +82,14 @@ final class LivePowerModel: ObservableObject {
         guard defaults.bool(forKey: "demo") else {
             return LivePowerModel(
                 sources: [
-                    IOReportPowerSource(withPump: true),  // CPU, GPU, memory, display. Needs the one-time setup.
+                    IOReportPowerSource(pump: .sudo),     // CPU, GPU, memory, display. Needs the one-time setup.
                     SudoPowerSource(),                    // CPU, GPU, Neural Engine. Needs the one-time setup.
                     IOReportPowerSource(),                // Works if something else keeps the counters moving.
                 ],
-                fallbackSource: FifoPowerSource.administratorPrompt,
+                fallbackSources: [
+                    IOReportPowerSource(pump: .passwordDialog),  // CPU, GPU, memory, display. One password.
+                    FifoPowerSource.administratorPrompt,         // CPU, GPU, Neural Engine only.
+                ],
                 systemSource: RegistrySystemPowerSource()
             )
         }
@@ -112,7 +112,7 @@ final class LivePowerModel: ObservableObject {
 
     /// powermetrics, with the administrator password, can be tried when the chip counters fail.
     var canUsePowermetrics: Bool {
-        fallbackSource != nil && task == nil
+        !fallbackSources.isEmpty && task == nil
     }
 
     var hasWholeMac: Bool {
@@ -130,11 +130,12 @@ final class LivePowerModel: ObservableObject {
         return (hasWholeMac ? systemMillijoules : sampleMillijoules) / seconds / 1000
     }
 
-    /// The newest points that fit in `minutes`.
+    /// The newest points that fit in `minutes`. The window ends at the newest time of ANY
+    /// point. The point added last is not always the newest: whole Mac readings and chip
+    /// samples are dated differently, so the one added last can be older than the one before.
     func history(lastMinutes minutes: Int) -> [PowerPoint] {
-        guard let end = history.last?.time else { return [] }
-        let cutoff = end.addingTimeInterval(-Double(minutes) * 60)
-        return history.filter { $0.time >= cutoff }
+        guard let window = ChartWindow.span(of: history, minutes: minutes) else { return [] }
+        return history.filter { window.contains($0.time) }
     }
 
     // MARK: - Whole Mac (no password)
@@ -192,9 +193,9 @@ final class LivePowerModel: ObservableObject {
 
     /// Fallback: powermetrics through the macOS password dialog, for this session.
     func startChipsWithPassword() {
-        guard task == nil, let fallbackSource else { return }
+        guard task == nil, !fallbackSources.isEmpty else { return }
         status = .waitingForPassword
-        task = Task { await consume([fallbackSource]) }
+        task = Task { await consume(fallbackSources) }
     }
 
     func stop() {
@@ -221,6 +222,8 @@ final class LivePowerModel: ObservableObject {
             } catch {
                 guard !Task.isCancelled else { return }
                 failures.append(error)
+                // The user said no to the password. Do not ask again with the next source.
+                if (error as? PowerMetricsError) == .adminCancelled { break }
             }
         }
         finish(with: .failed(Self.summary(of: failures)))

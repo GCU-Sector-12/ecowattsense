@@ -7,6 +7,7 @@ import EcoWattSenseCore
 //   .build/debug/ewsprobe --smc-log 60          raw SMC keys 8 times a second as CSV (for Tools/sync-check)
 //   .build/debug/ewsprobe --chip 10             10 s from the chip counters alone. They only move while powermetrics runs
 //   .build/debug/ewsprobe --chip-pump 10        the same, with a passwordless powermetrics next to it (needs the one-time setup)
+//   .build/debug/ewsprobe --chip-dialog 10      the same, with powermetrics started through the password dialog
 //   sudo .build/debug/ewsprobe                  runs powermetrics (3 samples, 1 s each)
 //   .build/debug/ewsprobe --file sample.plist   parses a saved powermetrics capture (no root)
 
@@ -85,9 +86,9 @@ func logSMC(seconds: Double) throws {
 }
 
 /// One sample per second from the chip's own energy counters. No root.
-func chip(seconds: Double, withPump: Bool) async throws {
+func chip(seconds: Double, pump: PumpKind?) async throws {
     let end = Date().addingTimeInterval(seconds)
-    for try await sample in IOReportPowerSource(withPump: withPump).samples() {
+    for try await sample in IOReportPowerSource(pump: pump).samples() {
         print(String(
             format: "CPU %6.0f mW  GPU %6.0f mW  ANE %6.0f mW  memory %6.0f mW  display %5.0f mW",
             sample.cpuMilliwatts, sample.gpuMilliwatts, sample.aneMilliwatts,
@@ -109,11 +110,15 @@ do {
         exit(0)
     }
     if let seconds = number(after: "--chip") {
-        try await chip(seconds: seconds, withPump: false)
+        try await chip(seconds: seconds, pump: nil)
         exit(0)
     }
     if let seconds = number(after: "--chip-pump") {
-        try await chip(seconds: seconds, withPump: true)
+        try await chip(seconds: seconds, pump: .sudo)
+        exit(0)
+    }
+    if let seconds = number(after: "--chip-dialog") {
+        try await chip(seconds: seconds, pump: .passwordDialog)
         exit(0)
     }
     if let seconds = number(after: "--smc-log") {
