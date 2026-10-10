@@ -26,6 +26,7 @@ Sources/EcoWattSenseCore   parser, decoder, power sources, cost (no UI, fully te
 Sources/EcoWattSenseApp    SwiftUI window, settings, theme
 Sources/ewsprobe           small command line probe
 Tests/                     run with: swift test
+Tools/sync-check           measures how late the SMC numbers are (needs the password once)
 AppBundle/Info.plist       used by Scripts/build-app.sh
 ```
 
@@ -33,13 +34,34 @@ AppBundle/Info.plist       used by Scripts/build-app.sh
 
 ```bash
 cd client/macos
-swift test                  # 61 tests, no root needed
+swift test                  # 78 tests, no root needed
 Scripts/build-app.sh        # builds .build/EcoWattSense.app (ad hoc signed)
 open .build/EcoWattSense.app
 ```
 
 The app is signed ad hoc, so it runs on the Mac that built it. A copy for other
 people needs Developer ID signing and notarisation (paid Apple Developer account).
+
+## Are the readings in step?
+
+Not by themselves. We measured it, and the app corrects for it.
+
+- The SMC renews its keys once per tick (about 1.04 s). **PSTR (whole Mac) shows the
+  previous tick**, while PDTR (adapter) and the battery current already show the current one.
+  Read as they come, the numbers disagree by several watts when the load jumps:
+  on battery the Mac used 15.6 W but the battery gave 24.7 W in the same reading.
+  `TickAligner` waits for PSTR to change and takes the other keys from the poll before.
+  After that `adapter - whole Mac - battery` is 0.00 W in every reading.
+- The SMC numbers are also **late**: they describe the time about 1.5 s before they are
+  read (`TickAligner.latency`). powermetrics prints its sample right after the second ends,
+  so the newest whole Mac reading and the newest CPU/GPU sample are from different seconds.
+  `ChipMatcher` pairs each whole Mac reading with the chip sample of the same second.
+  "Rest of the Mac" then jitters 4.7 W instead of 10.6 W (replayed from a real recording in
+  `SynchronizationTests`).
+- So the whole Mac numbers on screen are about 1.5 s old. All of them are from the same second.
+- The 1.5 s was measured on one Mac (MacBook Pro M4 Pro, macOS 27). To measure another one:
+  `Tools/sync-check/run.sh` (asks for the administrator password, about 80 s, prints the best
+  shift). Watch the balance live with `.build/debug/ewsprobe --watch 20`.
 
 ## Settings (menu EcoWattSense > Settings, or the gear button)
 

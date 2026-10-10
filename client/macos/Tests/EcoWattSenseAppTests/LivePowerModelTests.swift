@@ -26,10 +26,12 @@ private struct FakeChipSource: PowerSource {
     }
 }
 
-private let charging = SystemPowerSnapshot(
-    state: .charging, systemLoadMilliwatts: 20000, batteryMilliwatts: 26000,
-    adapterInputMilliwatts: 41000, adapterLossMilliwatts: 4000, batteryPercent: 95
-)
+private func charging(date: Date = Date()) -> SystemPowerSnapshot {
+    SystemPowerSnapshot(
+        state: .charging, systemLoadMilliwatts: 20000, batteryMilliwatts: 26000,
+        adapterInputMilliwatts: 41000, adapterLossMilliwatts: 4000, batteryPercent: 95, date: date
+    )
+}
 
 /// 3000 mJ CPU and 200 mJ GPU in one second: 3.0 W and 0.2 W.
 private let chips = PowerSample(
@@ -53,7 +55,7 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
 }
 
 @MainActor @Test func aSystemReadingBecomesAPointWithWholeMacWallAndBattery() async {
-    let model = model(system: [charging])
+    let model = model(system: [charging()])
     model.startSystem()
     await waitForPoints(model, count: 1)
 
@@ -64,24 +66,43 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
     #expect(values?[.cpu] == nil)
 }
 
-@MainActor @Test func chipReadingsAddCpuGpuAndTheRestOfTheMac() async {
-    let model = model(system: [charging], chips: [chips])
-    model.startSystem()
-    await waitForPoints(model, count: 1)
+/// The chip sample arrives first, the whole Mac reading about a second later
+/// (the SMC is late). The reading is dated half a second back, so it falls in
+/// the second of the chip sample that has just arrived.
+@MainActor @Test func theRestOfTheMacIsWorkedOutWhenTheWholeMacReadingArrives() async {
+    let model = model(system: [charging(date: Date().addingTimeInterval(-0.5))], chips: [chips])
     model.start()
-    await waitForPoints(model, count: 2)
+    await waitForPoints(model, count: 1)
+    #expect(model.breakdown == nil)     // nothing to pair with yet
 
-    let values = model.history.last?.values
-    #expect(values?[.cpu] == 3)
-    #expect(values?[.gpu] == 0.2)
-    #expect(values?[.ane] == 0)
+    model.startSystem()
+    await waitForPoints(model, count: 3)
+
     // 20 W for the whole Mac, minus 3.2 W for the chips.
-    #expect(abs((values?[.rest] ?? 0) - 16.8) < 0.001)
+    let rest = model.breakdown?.restMilliwatts ?? 0
+    #expect(abs(rest - 16800) < 1)
+    #expect(model.breakdown?.cpuMilliwatts == 3000)
+    #expect(model.history.contains { $0.values[.rest] != nil })
+}
+
+@MainActor @Test func theChipLinesAreDrawnWhereTheirSecondWas() async {
+    let model = model(system: [], error: SystemPowerError.noBattery, chips: [chips])
+    let before = Date()
+    model.start()
+    await waitForPoints(model, count: 1)
+
+    // The middle of a one second interval is about half a second before it arrived.
+    let drawnAt = model.history.first?.time ?? .distantPast
+    #expect(before.timeIntervalSince(drawnAt) > 0.4)
+    #expect(Date().timeIntervalSince(drawnAt) < 1.0)
 }
 
 @MainActor @Test func withoutTheWholeMacThereIsNoRestLine() async {
     let model = model(system: [], error: SystemPowerError.noBattery, chips: [chips])
     model.startSystem()
+    for _ in 0..<200 where model.systemError == nil {
+        try? await Task.sleep(nanoseconds: 10_000_000)
+    }
     model.start()
     await waitForPoints(model, count: 1)
 
@@ -89,10 +110,13 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
     #expect(values?[.cpu] == 3)
     #expect(values?[.rest] == nil)
     #expect(values?[.wholeMac] == nil)
+    // Without a whole Mac reading the breakdown is only the chips.
+    #expect(model.breakdown?.cpuMilliwatts == 3000)
+    #expect(model.breakdown?.restMilliwatts == nil)
 }
 
 @MainActor @Test func hidingTheDetailClearsTheLatestChipReading() async {
-    let model = model(system: [charging], chips: [chips])
+    let model = model(system: [charging()], chips: [chips])
     model.start()
     await waitForPoints(model, count: 1)
     model.stop()

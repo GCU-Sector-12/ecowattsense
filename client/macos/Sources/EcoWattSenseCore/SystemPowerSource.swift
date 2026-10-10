@@ -1,32 +1,56 @@
 import Foundation
 import IOKit
 
-/// Reads the whole Mac power once. Needs no root and no password.
+/// Reads the whole Mac power. Needs no root and no password.
 ///
 /// Two places are read:
 /// - the battery controller: charge state, percent, time left, adapter data.
 ///   It refreshes only once a minute.
 /// - the SMC: power of the whole system, adapter input and battery current.
-///   These change every second, so they win when they are there.
+///   These change every second, so they win when they are there. They are put
+///   together by `TickAligner`, because the SMC keys are not from the same tick.
 public final class SystemPowerReader: @unchecked Sendable {
     private let smc: SMCReader?
+    private var aligner = TickAligner()
+    private let lock = NSLock()
 
     public init() {
         smc = try? SMCReader()
     }
 
-    public func read() throws -> SystemPowerSnapshot {
-        try SystemPowerParser.parse(Self.registryProperties(), live: liveReadings())
+    /// How often `poll()` should be called. The SMC has to be watched closely
+    /// to see a new tick soon. Without the SMC the stored values change once a minute.
+    public var pollInterval: TimeInterval {
+        smc == nil ? 1 : 0.125
     }
 
-    private func liveReadings() -> LiveReadings? {
-        guard let smc else { return nil }
-        return LiveReadings(
+    /// One look. Returns a snapshot when there is a new one, else nil.
+    public func poll() throws -> SystemPowerSnapshot? {
+        guard let smc else {
+            return try SystemPowerParser.parse(Self.registryProperties())
+        }
+        let reading = SMCReading(
             systemWatts: smc.float("PSTR"),
             adapterWatts: smc.float("PDTR"),
             batteryMillivolts: smc.unsigned16("B0AV"),
-            batteryMilliamps: smc.signed16("B0AC")
+            batteryMilliamps: smc.signed16("B0AC"),
+            date: Date()
         )
+        lock.lock()
+        let live = aligner.ingest(reading)
+        lock.unlock()
+        guard let live else { return nil }
+        return try SystemPowerParser.parse(Self.registryProperties(), live: live)
+    }
+
+    /// Waits for the next snapshot. For tools that need one reading.
+    public func readNext(timeout: TimeInterval = 5) throws -> SystemPowerSnapshot {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if let snapshot = try poll() { return snapshot }
+            Thread.sleep(forTimeInterval: pollInterval)
+        }
+        throw SystemPowerError.unreadable
     }
 
     private static func registryProperties() throws -> [String: Any] {
@@ -51,7 +75,7 @@ public protocol SystemPowerSource: Sendable {
     func snapshots() -> AsyncThrowingStream<SystemPowerSnapshot, Error>
 }
 
-/// Reads the real Mac once per second.
+/// Reads the real Mac. A new snapshot comes about once per second.
 public struct RegistrySystemPowerSource: SystemPowerSource {
     public init() {}
 
@@ -68,14 +92,15 @@ public struct RegistrySystemPowerSource: SystemPowerSource {
         into continuation: AsyncThrowingStream<SystemPowerSnapshot, Error>.Continuation
     ) async {
         let reader = SystemPowerReader()
+        let pause = UInt64(reader.pollInterval * 1_000_000_000)
         while !Task.isCancelled {
             do {
-                continuation.yield(try reader.read())
+                if let snapshot = try reader.poll() { continuation.yield(snapshot) }
             } catch {
                 continuation.finish(throwing: error)
                 return
             }
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            try? await Task.sleep(nanoseconds: pause)
         }
         continuation.finish()
     }

@@ -130,7 +130,7 @@ struct DetailPrompt: View {
     }
 
     @ViewBuilder private var control: some View {
-        if model.status == .waitingForPassword {
+        if model.status == .waitingForPassword || model.status == .running {
             ProgressView().controlSize(.small)
         } else {
             Button("Show CPU, GPU and Neural Engine", action: model.start)

@@ -29,17 +29,21 @@ public struct LiveReadings: Equatable, Sendable {
     public var batteryMillivolts: Double?
     /// B0AC, in milliamps. Negative while the battery gives power.
     public var batteryMilliamps: Double?
+    /// The moment the numbers describe. nil means "now".
+    public var date: Date?
 
     public init(
         systemWatts: Double? = nil,
         adapterWatts: Double? = nil,
         batteryMillivolts: Double? = nil,
-        batteryMilliamps: Double? = nil
+        batteryMilliamps: Double? = nil,
+        date: Date? = nil
     ) {
         self.systemWatts = systemWatts
         self.adapterWatts = adapterWatts
         self.batteryMillivolts = batteryMillivolts
         self.batteryMilliamps = batteryMilliamps
+        self.date = date
     }
 
     /// Battery pack power in mW, if voltage and current are both known.
@@ -78,7 +82,7 @@ public enum SystemPowerParser {
             adapterRatedWatts: number(adapter["Watts"]).map { Int($0) },
             minutesRemaining: powerState == .battery ? minutes(properties["TimeRemaining"]) : nil,
             minutesToFull: powerState == .charging ? minutes(properties["AvgTimeToFull"]) : nil,
-            date: date
+            date: live?.date ?? date
         )
     }
 

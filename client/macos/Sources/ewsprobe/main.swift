@@ -3,6 +3,8 @@ import EcoWattSenseCore
 
 // Probe CLI for the hardware power readings.
 //   .build/debug/ewsprobe --system              whole Mac power and battery/adapter state (no root)
+//   .build/debug/ewsprobe --watch 20            20 s of aligned readings with a balance check (no root)
+//   .build/debug/ewsprobe --smc-log 60          raw SMC keys 8 times a second as CSV (for Tools/sync-check)
 //   sudo .build/debug/ewsprobe                  runs powermetrics (3 samples, 1 s each)
 //   .build/debug/ewsprobe --file sample.plist   parses a saved powermetrics capture (no root)
 
@@ -42,13 +44,65 @@ func describe(_ snapshot: SystemPowerSnapshot) -> [String] {
     ]
 }
 
+/// adapter - whole Mac - battery. Zero when the readings are from the same moment.
+/// Battery power is negative while it gives power, and the adapter is 0 on battery.
+func balanceLine(_ snapshot: SystemPowerSnapshot) -> String {
+    let balance = snapshot.adapterInputMilliwatts - snapshot.systemLoadMilliwatts - snapshot.batteryMilliwatts
+    return String(
+        format: "%-9@ whole %6.2f W   adapter %6.2f W   battery %7.2f W   balance %6.2f W",
+        snapshot.state.rawValue as NSString,
+        snapshot.systemLoadMilliwatts / 1000, snapshot.adapterInputMilliwatts / 1000,
+        snapshot.batteryMilliwatts / 1000, balance / 1000
+    )
+}
+
+func watch(seconds: Double) throws {
+    let reader = SystemPowerReader()
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+        if let snapshot = try reader.poll() { print(balanceLine(snapshot)) }
+        Thread.sleep(forTimeInterval: reader.pollInterval)
+    }
+}
+
+/// Raw keys, not aligned. This is what Tools/sync-check records.
+func logSMC(seconds: Double) throws {
+    let smc = try SMCReader()
+    let end = Date().addingTimeInterval(seconds)
+    setvbuf(stdout, nil, _IOLBF, 0)
+    print("epoch,pstr,pdtr,amps,volts")
+    while Date() < end {
+        let now = Date().timeIntervalSince1970
+        print(String(
+            format: "%.3f,%.3f,%.3f,%.0f,%.0f", now,
+            smc.float("PSTR") ?? .nan, smc.float("PDTR") ?? .nan,
+            smc.signed16("B0AC") ?? .nan, smc.unsigned16("B0AV") ?? .nan
+        ))
+        Thread.sleep(forTimeInterval: 0.125)
+    }
+}
+
+func number(after flag: String) -> Double? {
+    let args = CommandLine.arguments
+    guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
+    return Double(args[index + 1])
+}
+
 do {
+    if let seconds = number(after: "--watch") {
+        try watch(seconds: seconds)
+        exit(0)
+    }
+    if let seconds = number(after: "--smc-log") {
+        try logSMC(seconds: seconds)
+        exit(0)
+    }
     guard CommandLine.arguments.dropFirst().first == "--system" else {
         let samples = try load()
         samples.enumerated().forEach { print(line($0 + 1, $1)) }
         exit(0)
     }
-    describe(try SystemPowerReader().read()).forEach { print($0) }
+    describe(try SystemPowerReader().readNext()).forEach { print($0) }
 } catch {
     print("ewsprobe: \(error.localizedDescription)")
     exit(1)

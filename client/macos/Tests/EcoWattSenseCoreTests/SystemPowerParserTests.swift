@@ -130,7 +130,7 @@ private func properties(
 
 /// Runs on every Mac with a battery. Not a fixed value, only a sanity check.
 @Test func realReaderGivesAPlausibleReading() throws {
-    let snapshot = try SystemPowerReader().read()
+    let snapshot = try SystemPowerReader().readNext()
     #expect(snapshot.systemLoadMilliwatts > 0)
     #expect((0...100).contains(snapshot.batteryPercent))
 }

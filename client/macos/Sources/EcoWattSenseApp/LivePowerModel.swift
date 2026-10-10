@@ -25,6 +25,8 @@ final class LivePowerModel: ObservableObject {
 
     @Published private(set) var status: Status = .stopped
     @Published private(set) var latest: PowerSample?
+    /// CPU, GPU, Neural Engine and the rest, all from the same second.
+    @Published private(set) var breakdown: PowerBreakdown?
     @Published private(set) var system: SystemPowerSnapshot?
     @Published private(set) var systemError: String?
     @Published private(set) var history: [PowerPoint] = []
@@ -38,6 +40,7 @@ final class LivePowerModel: ObservableObject {
     private var task: Task<Void, Never>?
     private var systemTask: Task<Void, Never>?
     private var pointCount = 0
+    private var matcher = ChipMatcher()
 
     // Energy. Whole Mac when the battery controller works, else CPU + GPU + ANE.
     private var systemMillijoules = 0.0
@@ -84,12 +87,6 @@ final class LivePowerModel: ObservableObject {
 
     var hasWholeMac: Bool {
         system != nil
-    }
-
-    /// CPU, GPU, Neural Engine and the rest. Only after the user asked for the detail.
-    var breakdown: PowerBreakdown? {
-        guard let latest else { return nil }
-        return PowerBreakdown(chips: latest, wholeMacMilliwatts: system?.systemLoadMilliwatts)
     }
 
     /// Energy since start in Wh, whole Mac when we have it.
@@ -141,6 +138,17 @@ final class LivePowerModel: ObservableObject {
             .wall: snapshot.wallEstimateMilliwatts / 1000,
             .battery: snapshot.batteryMilliwatts / 1000,
         ])
+        pairWithChips(snapshot)
+    }
+
+    /// Whole Mac minus chips only makes sense for the same second. The snapshot
+    /// is dated when it really happened, so we take the chip sample of that second,
+    /// not the newest one. The chip sample came in earlier (the SMC is late).
+    private func pairWithChips(_ snapshot: SystemPowerSnapshot) {
+        guard let chips = matcher.match(snapshot.date) else { return }
+        let parts = PowerBreakdown(chips: chips, wholeMacMilliwatts: snapshot.systemLoadMilliwatts)
+        breakdown = parts
+        appendPoint(time: snapshot.date, values: [.rest: (parts.restMilliwatts ?? 0) / 1000])
     }
 
     // MARK: - CPU, GPU, Neural Engine (needs root)
@@ -155,6 +163,8 @@ final class LivePowerModel: ObservableObject {
         task?.cancel()
         task = nil
         latest = nil
+        breakdown = nil
+        matcher = ChipMatcher()
         status = .stopped
     }
 
@@ -183,18 +193,18 @@ final class LivePowerModel: ObservableObject {
         sampleSeconds += sample.elapsedSeconds
         sampleMillijoules += sample.totalMillijoules
 
-        let parts = PowerBreakdown(chips: sample, wholeMacMilliwatts: system?.systemLoadMilliwatts)
-        appendPoint(time: Date(), values: chipValues(parts))
-    }
+        // The line is drawn where the second really was, not when the sample arrived.
+        let middle = matcher.add(sample, arrivedAt: Date())
+        appendPoint(time: middle, values: [
+            .cpu: sample.cpuMilliwatts / 1000,
+            .gpu: sample.gpuMilliwatts / 1000,
+            .ane: sample.aneMilliwatts / 1000,
+        ])
 
-    private func chipValues(_ parts: PowerBreakdown) -> [ChartSeries: Double] {
-        var values: [ChartSeries: Double] = [
-            .cpu: parts.cpuMilliwatts / 1000,
-            .gpu: parts.gpuMilliwatts / 1000,
-            .ane: parts.aneMilliwatts / 1000,
-        ]
-        values[.rest] = parts.restMilliwatts.map { $0 / 1000 }
-        return values
+        // With a whole Mac reading, the rest is worked out when that reading comes
+        // (see pairWithChips). Without one there is nothing to pair with.
+        guard systemError != nil else { return }
+        breakdown = PowerBreakdown(chips: sample, wholeMacMilliwatts: nil)
     }
 
     // MARK: - Chart
