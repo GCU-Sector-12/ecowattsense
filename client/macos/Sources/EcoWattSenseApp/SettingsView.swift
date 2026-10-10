@@ -9,6 +9,7 @@ struct SettingsView: View {
         Form {
             appearanceSection
             chartSection
+            seriesSection
             electricitySection
         }
         .formStyle(.grouped)
@@ -41,6 +42,24 @@ struct SettingsView: View {
         }
     }
 
+    private var seriesSection: some View {
+        Section("Show on the chart") {
+            ForEach(ChartSeries.allCases) { series in
+                Toggle(isOn: isShown(series)) {
+                    SeriesLabel(series: series)
+                }
+                .toggleStyle(.checkbox)
+            }
+        }
+    }
+
+    private func isShown(_ series: ChartSeries) -> Binding<Bool> {
+        Binding(
+            get: { settings.chartSeries.contains(series) },
+            set: { settings.setSeries(series, visible: $0) }
+        )
+    }
+
     private var electricitySection: some View {
         Section("Electricity") {
             TextField(
@@ -51,6 +70,27 @@ struct SettingsView: View {
             Text("Used for the cost per day. 25 p is a placeholder until the team chooses the first tariff.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// A color dot with the name of a chart line, and a short note under it.
+struct SeriesLabel: View {
+    let series: ChartSeries
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle().fill(series.color).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(series.title)
+                hint
+            }
+        }
+    }
+
+    @ViewBuilder private var hint: some View {
+        if let text = series.hint {
+            Text(text).font(.caption).foregroundStyle(.secondary)
         }
     }
 }

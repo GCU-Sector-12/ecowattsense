@@ -59,3 +59,42 @@ private func freshDefaults() -> UserDefaults {
     settings.pencePerKilowattHour = .nan
     #expect(settings.pencePerKilowattHour == 0)
 }
+
+// MARK: - Which lines the chart shows
+
+@MainActor @Test func theChartShowsOnlyTheWholeMacAtFirst() {
+    let settings = AppSettings(defaults: freshDefaults())
+    #expect(settings.chartSeries == [.wholeMac])
+}
+
+@MainActor @Test func theChosenLinesAreSavedAndLoadedAgain() {
+    let defaults = freshDefaults()
+    let settings = AppSettings(defaults: defaults)
+    settings.setSeries(.wall, visible: true)
+    settings.setSeries(.cpu, visible: true)
+    settings.setSeries(.wholeMac, visible: false)
+
+    #expect(AppSettings(defaults: defaults).chartSeries == [.wall, .cpu])
+}
+
+@MainActor @Test func hidingEveryLineIsRememberedToo() {
+    let defaults = freshDefaults()
+    let settings = AppSettings(defaults: defaults)
+    settings.setSeries(.wholeMac, visible: false)
+
+    // An empty choice must not fall back to the default.
+    #expect(AppSettings(defaults: defaults).chartSeries.isEmpty)
+}
+
+@MainActor @Test func unknownLineNamesAreSkipped() {
+    let defaults = freshDefaults()
+    defaults.set("battery,hologram,rest", forKey: "chartSeries")
+    #expect(AppSettings(defaults: defaults).chartSeries == [.battery, .rest])
+}
+
+@MainActor @Test func tickingTheSameLineTwiceChangesNothing() {
+    let settings = AppSettings(defaults: freshDefaults())
+    settings.setSeries(.wall, visible: true)
+    settings.setSeries(.wall, visible: true)
+    #expect(settings.chartSeries == [.wholeMac, .wall])
+}

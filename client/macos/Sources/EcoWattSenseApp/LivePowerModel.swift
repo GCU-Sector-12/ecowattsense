@@ -1,15 +1,17 @@
 import EcoWattSenseCore
 import Foundation
 
-/// One point on the chart.
+/// One moment on the chart. Not every line has a value at every moment:
+/// whole Mac lines come from the battery controller, CPU and GPU from powermetrics.
 struct PowerPoint: Identifiable {
     let id: Int
     let time: Date
-    let totalWatts: Double
+    /// Watts per line. Battery is signed: above 0 charging, below 0 draining.
+    let values: [ChartSeries: Double]
 }
 
 /// Two live sources feed this model:
-/// - whole Mac power from the battery controller. No password. Starts at launch.
+/// - whole Mac power from the battery controller and the SMC. No password. Starts at launch.
 /// - CPU, GPU and Neural Engine from powermetrics. Needs root, so only on request.
 @MainActor
 final class LivePowerModel: ObservableObject {
@@ -32,7 +34,7 @@ final class LivePowerModel: ObservableObject {
 
     private let source: PowerSource
     private let systemSource: SystemPowerSource
-    private let historyLimit = 300  // 5 minutes at one reading per second
+    private let historyWindow: TimeInterval = 300  // keep 5 minutes
     private var task: Task<Void, Never>?
     private var systemTask: Task<Void, Never>?
     private var pointCount = 0
@@ -43,7 +45,6 @@ final class LivePowerModel: ObservableObject {
     private var lastSystemDate: Date?
     private var sampleMillijoules = 0.0
     private var sampleSeconds = 0.0
-    private var startedAt = Date()
 
     init(source: PowerSource, systemSource: SystemPowerSource, isDemo: Bool = false) {
         self.source = source
@@ -135,7 +136,11 @@ final class LivePowerModel: ObservableObject {
         system = snapshot
         systemSeconds += seconds
         systemMillijoules += snapshot.systemLoadMilliwatts * seconds
-        appendPoint(time: snapshot.date, watts: snapshot.systemLoadMilliwatts / 1000)
+        appendPoint(time: snapshot.date, values: [
+            .wholeMac: snapshot.systemLoadMilliwatts / 1000,
+            .wall: snapshot.wallEstimateMilliwatts / 1000,
+            .battery: snapshot.batteryMilliwatts / 1000,
+        ])
     }
 
     // MARK: - CPU, GPU, Neural Engine (needs root)
@@ -177,19 +182,27 @@ final class LivePowerModel: ObservableObject {
         latest = sample
         sampleSeconds += sample.elapsedSeconds
         sampleMillijoules += sample.totalMillijoules
-        // Only a fallback for a Mac without a battery controller.
-        guard systemError != nil else { return }
-        appendPoint(
-            time: startedAt.addingTimeInterval(sampleSeconds),
-            watts: sample.totalMilliwatts / 1000
-        )
+
+        let parts = PowerBreakdown(chips: sample, wholeMacMilliwatts: system?.systemLoadMilliwatts)
+        appendPoint(time: Date(), values: chipValues(parts))
+    }
+
+    private func chipValues(_ parts: PowerBreakdown) -> [ChartSeries: Double] {
+        var values: [ChartSeries: Double] = [
+            .cpu: parts.cpuMilliwatts / 1000,
+            .gpu: parts.gpuMilliwatts / 1000,
+            .ane: parts.aneMilliwatts / 1000,
+        ]
+        values[.rest] = parts.restMilliwatts.map { $0 / 1000 }
+        return values
     }
 
     // MARK: - Chart
 
-    private func appendPoint(time: Date, watts: Double) {
+    private func appendPoint(time: Date, values: [ChartSeries: Double]) {
         pointCount += 1
-        let point = PowerPoint(id: pointCount, time: time, totalWatts: watts)
-        history = Array((history + [point]).suffix(historyLimit))
+        history.append(PowerPoint(id: pointCount, time: time, values: values))
+        let cutoff = time.addingTimeInterval(-historyWindow)
+        history.removeAll { $0.time < cutoff }
     }
 }

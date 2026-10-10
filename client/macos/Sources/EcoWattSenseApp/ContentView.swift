@@ -107,7 +107,7 @@ struct LiveView: View {
             ChartCard(
                 points: model.history(lastMinutes: settings.chartMinutes),
                 minutes: settings.chartMinutes,
-                title: model.hasWholeMac ? "Whole Mac power" : "CPU, GPU and Neural Engine power"
+                selected: settings.chartSeries
             )
         }
         .padding(24)

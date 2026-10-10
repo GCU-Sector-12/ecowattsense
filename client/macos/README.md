@@ -33,7 +33,7 @@ AppBundle/Info.plist       used by Scripts/build-app.sh
 
 ```bash
 cd client/macos
-swift test                  # 51 tests, no root needed
+swift test                  # 61 tests, no root needed
 Scripts/build-app.sh        # builds .build/EcoWattSense.app (ad hoc signed)
 open .build/EcoWattSense.app
 ```
@@ -45,6 +45,10 @@ people needs Developer ID signing and notarisation (paid Apple Developer account
 
 - Appearance: Match macOS (default, dark mode follows the Mac), Light, Dark
 - Chart time range: 1, 2 or 5 minutes
+- Which lines the chart shows (checkboxes): Whole Mac (default), From the wall, Battery,
+  CPU, GPU, Neural Engine, Rest of the Mac. Lines that are an estimate or a difference
+  (From the wall, Rest of the Mac) are dashed. Battery is signed: above 0 charging,
+  below 0 draining. You can untick everything
 - Electricity price in pence per kWh (default 25, a placeholder until the team decides)
 
 ## Look at the UI without a password
@@ -56,6 +60,7 @@ open -n .build/EcoWattSense.app --args -demo YES                      # syntheti
 open -n .build/EcoWattSense.app --args -demo YES -demoPower charging  # or: plugged
 open -n .build/EcoWattSense.app --args -demo YES -appearance dark     # force a theme
 open -n .build/EcoWattSense.app --args -demo YES -showSettings YES    # open Settings
+open -n .build/EcoWattSense.app --args -demo YES -chartSeries wholeMac,wall,cpu,rest   # pick chart lines
 
 .build/debug/ewsprobe --system      # print the whole Mac reading in the terminal (no root)
 ```

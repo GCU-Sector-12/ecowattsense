@@ -33,9 +33,13 @@ final class AppSettings: ObservableObject {
     static let defaultChartMinutes = 2
     static let defaultPencePerKilowattHour = 25.0
 
+    /// Shown until the user picks something else.
+    static let defaultChartSeries: Set<ChartSeries> = [.wholeMac]
+
     private enum Key {
         static let appearance = "appearance"
         static let chartMinutes = "chartMinutes"
+        static let chartSeries = "chartSeries"
         static let pencePerKilowattHour = "pencePerKilowattHour"
     }
 
@@ -48,6 +52,14 @@ final class AppSettings: ObservableObject {
 
     @Published var chartMinutes: Int {
         didSet { defaults.set(chartMinutes, forKey: Key.chartMinutes) }
+    }
+
+    /// Which lines the chart shows. Saved as one text, so "nothing" can be saved too.
+    @Published var chartSeries: Set<ChartSeries> {
+        didSet {
+            let names = chartSeries.map(\.rawValue).sorted()
+            defaults.set(names.joined(separator: ","), forKey: Key.chartSeries)
+        }
     }
 
     @Published var pencePerKilowattHour: Double {
@@ -72,10 +84,28 @@ final class AppSettings: ObservableObject {
         let minutes = defaults.integer(forKey: Key.chartMinutes)
         chartMinutes = Self.chartMinutesOptions.contains(minutes) ? minutes : Self.defaultChartMinutes
 
+        chartSeries = Self.storedSeries(defaults.string(forKey: Key.chartSeries))
+
         let price = defaults.object(forKey: Key.pencePerKilowattHour) as? Double
         pencePerKilowattHour = max(0, price ?? Self.defaultPencePerKilowattHour)
 
         applyAppearance()
+    }
+
+    /// Shows or hides one line of the chart.
+    func setSeries(_ series: ChartSeries, visible: Bool) {
+        guard visible else {
+            chartSeries.remove(series)
+            return
+        }
+        chartSeries.insert(series)
+    }
+
+    /// nil means nothing was saved yet. An empty text means the user hid every line.
+    /// Names we do not know any more are skipped.
+    private static func storedSeries(_ text: String?) -> Set<ChartSeries> {
+        guard let text else { return defaultChartSeries }
+        return Set(text.split(separator: ",").compactMap { ChartSeries(rawValue: String($0)) })
     }
 
     private func applyAppearance() {
