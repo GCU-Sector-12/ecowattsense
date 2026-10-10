@@ -10,7 +10,6 @@ struct ContentView: View {
             content
         }
         .background(Palette.page)
-        .preferredColorScheme(.light)
     }
 
     @ViewBuilder private var content: some View {
@@ -34,18 +33,19 @@ struct HeaderBar: View {
             Spacer()
             Text(statusText).font(.system(size: 13)).opacity(0.75)
             actionButton
+            SettingsButton()
         }
         .foregroundStyle(Color.white)
         .padding(.horizontal, 24)
         .frame(height: 56)
-        .background(Palette.sidebar)
+        .background(Palette.header)
     }
 
     private var statusText: String {
         switch model.status {
         case .stopped: return "Not measuring"
         case .waitingForPassword: return "Waiting for administrator password"
-        case .running: return "Measuring live"
+        case .running: return model.isDemo ? "Demo data, not measured" : "Measuring live"
         case .failed: return "Stopped"
         }
     }
@@ -111,18 +111,35 @@ struct StartView: View {
 
 struct LiveView: View {
     @ObservedObject var model: LivePowerModel
+    @EnvironmentObject private var settings: AppSettings
     let latest: PowerSample
 
     var body: some View {
         VStack(spacing: Palette.spacing) {
             HStack(spacing: Palette.spacing) {
                 TotalCard(sample: latest, averageWatts: model.averageWatts)
-                EnergyCard(wattHours: model.energyWattHours, samples: model.sampleCount)
+                EnergyCard(
+                    wattHours: model.energyWattHours,
+                    samples: model.sampleCount,
+                    penceAtThisPower: penceAtThisPower
+                )
             }
             ComponentsCard(sample: latest)
-            ChartCard(points: model.history, maxWatts: model.chartMaxWatts)
+            ChartCard(
+                points: model.history(lastMinutes: settings.chartMinutes),
+                minutes: settings.chartMinutes
+            )
         }
         .padding(24)
+    }
+
+    /// What a whole day would cost if the Mac kept drawing the current power.
+    private var penceAtThisPower: Double {
+        EnergyCost.pence(
+            watts: latest.totalMilliwatts / 1000,
+            hours: 24,
+            pencePerKilowattHour: settings.pencePerKilowattHour
+        )
     }
 }
 
@@ -174,6 +191,7 @@ struct TotalCard: View {
 struct EnergyCard: View {
     let wattHours: Double
     let samples: Int
+    let penceAtThisPower: Double
 
     var body: some View {
         Card {
@@ -182,7 +200,7 @@ struct EnergyCard: View {
                 Text(String(format: "%.3f Wh", wattHours))
                     .font(.system(size: 36, weight: .semibold))
                     .monospacedDigit()
-                Text("\(samples) measurements, one per second")
+                Text("\(samples) measurements. At this power: \(Format.pence(penceAtThisPower)) per day")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.muted)
             }

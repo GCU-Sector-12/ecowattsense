@@ -13,6 +13,7 @@ let package = Package(
         .target(name: "EcoWattSenseCore"),
         .executableTarget(name: "ewsprobe", dependencies: ["EcoWattSenseCore"]),
         .executableTarget(name: "EcoWattSenseApp", dependencies: ["EcoWattSenseCore"]),
+        .testTarget(name: "EcoWattSenseAppTests", dependencies: ["EcoWattSenseApp"]),
         .testTarget(
             name: "EcoWattSenseCoreTests",
             dependencies: ["EcoWattSenseCore"],

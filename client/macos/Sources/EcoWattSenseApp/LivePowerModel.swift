@@ -24,12 +24,25 @@ final class LivePowerModel: ObservableObject {
     @Published private(set) var elapsedSeconds = 0.0
     @Published private(set) var sampleCount = 0
 
+    /// True when the numbers are synthetic (`-demo YES`).
+    let isDemo: Bool
+
     private let source: PowerSource
-    private let historyLimit = 120
+    private let historyLimit = 300  // 5 minutes at one sample per second
+    private var startedAt = Date()
     private var task: Task<Void, Never>?
 
-    init(source: PowerSource = FifoPowerSource.administratorPrompt) {
+    init(source: PowerSource, isDemo: Bool = false) {
         self.source = source
+        self.isDemo = isDemo
+    }
+
+    /// Real source, or the demo source when the app starts with `-demo YES`.
+    static func make() -> LivePowerModel {
+        guard UserDefaults.standard.bool(forKey: "demo") else {
+            return LivePowerModel(source: FifoPowerSource.administratorPrompt)
+        }
+        return LivePowerModel(source: DemoPowerSource(), isDemo: true)
     }
 
     var canStart: Bool {
@@ -45,13 +58,16 @@ final class LivePowerModel: ObservableObject {
         return totalMillijoules / elapsedSeconds / 1000
     }
 
-    var chartMaxWatts: Double {
-        let peak = history.map(\.totalWatts).max() ?? 0
-        return max(5, (peak * 1.2).rounded(.up))
+    /// The newest points that fit in `minutes`.
+    func history(lastMinutes minutes: Int) -> [PowerPoint] {
+        guard let end = history.last?.time else { return [] }
+        let cutoff = end.addingTimeInterval(-Double(minutes) * 60)
+        return history.filter { $0.time >= cutoff }
     }
 
     func start() {
         guard task == nil else { return }
+        resetMeasurements()
         status = .waitingForPassword
         task = Task { await consume() }
     }
@@ -60,6 +76,15 @@ final class LivePowerModel: ObservableObject {
         task?.cancel()
         task = nil
         status = .stopped
+    }
+
+    private func resetMeasurements() {
+        latest = nil
+        history = []
+        totalMillijoules = 0
+        elapsedSeconds = 0
+        sampleCount = 0
+        startedAt = Date()
     }
 
     private func consume() async {
@@ -89,7 +114,9 @@ final class LivePowerModel: ObservableObject {
         totalMillijoules += sample.totalMillijoules
 
         let point = PowerPoint(
-            id: sampleCount, time: Date(), totalWatts: sample.totalMilliwatts / 1000
+            id: sampleCount,
+            time: startedAt.addingTimeInterval(elapsedSeconds),
+            totalWatts: sample.totalMilliwatts / 1000
         )
         history = Array((history + [point]).suffix(historyLimit))
     }

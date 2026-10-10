@@ -3,15 +3,21 @@ import SwiftUI
 
 struct ChartCard: View {
     let points: [PowerPoint]
-    let maxWatts: Double
+    let minutes: Int
 
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                CardTitle(text: "Total power, last 2 minutes")
+                CardTitle(text: "Total power, last \(minutes) min")
                 chart
             }
         }
+    }
+
+    /// Room above the highest point, and never less than 5 W.
+    private var maxWatts: Double {
+        let peak = points.map(\.totalWatts).max() ?? 0
+        return max(5, (peak * 1.2).rounded(.up))
     }
 
     private var chart: some View {
@@ -34,6 +40,7 @@ struct ChartCard: View {
             AxisMarks(position: .leading) { value in
                 AxisGridLine().foregroundStyle(Palette.chartGrid)
                 AxisValueLabel("\(value.as(Double.self) ?? 0, specifier: "%.0f") W")
+                    .foregroundStyle(Palette.muted)
             }
         }
         .frame(minHeight: 160)
