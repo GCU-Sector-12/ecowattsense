@@ -1,32 +1,44 @@
 import Foundation
 
-/// One hardware power reading. Values are averages over `intervalSeconds`.
-/// Source: `powermetrics`, so `energy_source` on the server is "measured".
+/// One hardware power reading from `powermetrics`.
+/// The hardware reports energy in millijoules over `elapsedSeconds`.
+/// We keep that as it is. Power in mW is derived from it.
+/// Source is hardware, so `energy_source` on the server is "measured".
 public struct PowerSample: Equatable, Sendable {
-    public let intervalSeconds: Double
-    public let cpuMilliwatts: Double
-    public let gpuMilliwatts: Double
-    public let aneMilliwatts: Double
+    public let elapsedSeconds: Double
+    public let cpuMillijoules: Double
+    public let gpuMillijoules: Double
+    public let aneMillijoules: Double
 
     public init(
-        intervalSeconds: Double,
-        cpuMilliwatts: Double,
-        gpuMilliwatts: Double,
-        aneMilliwatts: Double
+        elapsedSeconds: Double,
+        cpuMillijoules: Double,
+        gpuMillijoules: Double,
+        aneMillijoules: Double
     ) {
-        self.intervalSeconds = intervalSeconds
-        self.cpuMilliwatts = cpuMilliwatts
-        self.gpuMilliwatts = gpuMilliwatts
-        self.aneMilliwatts = aneMilliwatts
+        self.elapsedSeconds = elapsedSeconds
+        self.cpuMillijoules = cpuMillijoules
+        self.gpuMillijoules = gpuMillijoules
+        self.aneMillijoules = aneMillijoules
     }
 
-    public var totalMilliwatts: Double {
-        cpuMilliwatts + gpuMilliwatts + aneMilliwatts
+    public var totalMillijoules: Double {
+        cpuMillijoules + gpuMillijoules + aneMillijoules
     }
 
     /// Energy in microjoules (the unit in the shared report schema).
-    /// mW * s = mJ, and 1 mJ = 1000 uJ.
     public var energyMicrojoules: Int64 {
-        Int64((totalMilliwatts * intervalSeconds * 1000).rounded())
+        Int64((totalMillijoules * 1000).rounded())
+    }
+
+    public var cpuMilliwatts: Double { perSecond(cpuMillijoules) }
+    public var gpuMilliwatts: Double { perSecond(gpuMillijoules) }
+    public var aneMilliwatts: Double { perSecond(aneMillijoules) }
+    public var totalMilliwatts: Double { perSecond(totalMillijoules) }
+
+    /// mJ divided by seconds is mW.
+    private func perSecond(_ millijoules: Double) -> Double {
+        guard elapsedSeconds > 0 else { return 0 }
+        return millijoules / elapsedSeconds
     }
 }
