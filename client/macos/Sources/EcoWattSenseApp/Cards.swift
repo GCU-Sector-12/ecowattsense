@@ -59,25 +59,11 @@ struct ComponentsCard: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 14) {
-                titleRow
+                CardTitle(text: "Where the power goes")
                 content
             }
         }
         .foregroundStyle(Palette.text)
-    }
-
-    private var titleRow: some View {
-        HStack {
-            CardTitle(text: "Where the power goes")
-            Spacer()
-            stopButton
-        }
-    }
-
-    @ViewBuilder private var stopButton: some View {
-        if model.latest != nil {
-            Button("Hide detail", action: model.stop).buttonStyle(.link)
-        }
     }
 
     @ViewBuilder private var content: some View {
@@ -97,6 +83,8 @@ struct BreakdownRows: View {
             row("CPU", breakdown.cpuMilliwatts)
             row("GPU", breakdown.gpuMilliwatts)
             row("Neural Engine", breakdown.aneMilliwatts)
+            optionalRow("Memory", breakdown.memoryMilliwatts)
+            optionalRow("Display engine", breakdown.displayMilliwatts)
             restRow
         }
     }
@@ -104,9 +92,15 @@ struct BreakdownRows: View {
     @ViewBuilder private var restRow: some View {
         if let rest = breakdown.restMilliwatts {
             row("Rest of the Mac", rest)
-            Text("Display, memory, storage, wireless, fans and more. Whole Mac minus the three above.")
+            Text("Display panel and backlight, storage, wireless, fans, conversion losses and more. Whole Mac minus the rows above.")
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.muted)
+        }
+    }
+
+    @ViewBuilder private func optionalRow(_ name: String, _ milliwatts: Double?) -> some View {
+        if let milliwatts {
+            row(name, milliwatts)
         }
     }
 
@@ -115,34 +109,42 @@ struct BreakdownRows: View {
     }
 }
 
-/// Shown until the user asks for CPU, GPU and Neural Engine detail.
+/// Shown while the chip detail starts, and when it could not be read.
 struct DetailPrompt: View {
     @ObservedObject var model: LivePowerModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("CPU, GPU and Neural Engine are only a part of the total. Reading them needs your administrator password.")
+            explanation
+            control
+        }
+    }
+
+    @ViewBuilder private var explanation: some View {
+        switch model.status {
+        case .failed(let message):
+            Text("\(message) Or use the administrator password for this session.")
                 .font(.system(size: 14))
                 .foregroundStyle(Palette.muted)
-            control
-            failure
+        case .waitingForPassword:
+            Text("Waiting for the administrator password.")
+                .font(.system(size: 14))
+                .foregroundStyle(Palette.muted)
+        case .stopped, .starting, .running:
+            Text("Reading CPU, GPU, memory and Neural Engine.")
+                .font(.system(size: 14))
+                .foregroundStyle(Palette.muted)
         }
     }
 
     @ViewBuilder private var control: some View {
-        if model.status == .waitingForPassword || model.status == .running {
-            ProgressView().controlSize(.small)
-        } else {
-            Button("Show CPU, GPU and Neural Engine", action: model.start)
+        if model.canUsePowermetrics {
+            Button("Use powermetrics (administrator password)", action: model.startChipsWithPassword)
                 .buttonStyle(.borderedProminent)
                 .tint(Palette.accent)
                 .controlSize(.large)
-        }
-    }
-
-    @ViewBuilder private var failure: some View {
-        if case .failed(let message) = model.status {
-            Text(message).font(.system(size: 13)).foregroundStyle(Palette.muted)
+        } else if model.status != .stopped {
+            ProgressView().controlSize(.small)
         }
     }
 }

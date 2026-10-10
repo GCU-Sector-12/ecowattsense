@@ -78,7 +78,7 @@ private func restWithMatchedSecond(_ recording: Recording) -> [Double] {
     var chips = recording.chips[...]
     for reading in recording.smc {
         while let next = chips.first, next.arrivedAt <= reading.date {
-            matcher.add(next.sample, arrivedAt: next.arrivedAt)
+            matcher.add(next.sample, arrivedAt: next.arrivedAt, arrivalDelay: ChipMatcher.powermetricsDelay)
             chips = chips.dropFirst()
         }
         guard let live = aligner.ingest(reading), let date = live.date else { continue }
@@ -111,8 +111,8 @@ private func restWithMatchedSecond(_ recording: Recording) -> [Double] {
 }
 
 @Test func theLatencyIsInTheMeasuredRange() {
-    // Best match 1.45 to 1.6 s. Bootstrap 90% interval 1.4 to 1.6 s.
-    #expect((1.4...1.6).contains(TickAligner.latency))
+    // Two runs against the IOReport counters: 0.90 s and 0.95 s.
+    #expect((0.85...1.0).contains(TickAligner.latency))
 }
 
 // MARK: - ChipMatcher alone
@@ -124,16 +124,16 @@ private func sample(_ cpuMillijoules: Double) -> PowerSample {
 @Test func theMatcherReturnsTheMiddleOfTheInterval() {
     var matcher = ChipMatcher()
     let arrived = Date(timeIntervalSince1970: 1000)
-    let middle = matcher.add(sample(1), arrivedAt: arrived)
+    let middle = matcher.add(sample(1), arrivedAt: arrived, arrivalDelay: 0.03)
     // Arrived 0.03 s after the end, the interval is 1 s long, so the middle is 0.53 s before arrival.
     #expect(abs(arrived.timeIntervalSince(middle) - 0.53) < 0.0001)
 }
 
 @Test func theMatcherPicksTheNearestSample() {
     var matcher = ChipMatcher()
-    matcher.add(sample(1000), arrivedAt: Date(timeIntervalSince1970: 1001))
-    matcher.add(sample(2000), arrivedAt: Date(timeIntervalSince1970: 1002))
-    matcher.add(sample(3000), arrivedAt: Date(timeIntervalSince1970: 1003))
+    matcher.add(sample(1000), arrivedAt: Date(timeIntervalSince1970: 1001), arrivalDelay: 0.03)
+    matcher.add(sample(2000), arrivedAt: Date(timeIntervalSince1970: 1002), arrivalDelay: 0.03)
+    matcher.add(sample(3000), arrivedAt: Date(timeIntervalSince1970: 1003), arrivalDelay: 0.03)
     // Middles are at 1000.47, 1001.47, 1002.47.
     #expect(matcher.match(Date(timeIntervalSince1970: 1001.6))?.cpuMillijoules == 2000)
     #expect(matcher.match(Date(timeIntervalSince1970: 1002.4))?.cpuMillijoules == 3000)
@@ -141,14 +141,14 @@ private func sample(_ cpuMillijoules: Double) -> PowerSample {
 
 @Test func theMatcherGivesNothingWhenNoSampleIsCloseEnough() {
     var matcher = ChipMatcher()
-    matcher.add(sample(1000), arrivedAt: Date(timeIntervalSince1970: 1001))
+    matcher.add(sample(1000), arrivedAt: Date(timeIntervalSince1970: 1001), arrivalDelay: 0.03)
     #expect(matcher.match(Date(timeIntervalSince1970: 1010)) == nil)
 }
 
 @Test func theMatcherForgetsOldSamples() {
     var matcher = ChipMatcher()
     for index in 0..<20 {
-        matcher.add(sample(Double(index)), arrivedAt: Date(timeIntervalSince1970: 1000 + Double(index)))
+        matcher.add(sample(Double(index)), arrivedAt: Date(timeIntervalSince1970: 1000 + Double(index)), arrivalDelay: 0.03)
     }
     // The first sample is long gone, even if the date is exactly its own.
     #expect(matcher.match(Date(timeIntervalSince1970: 1000 - 0.53)) == nil)

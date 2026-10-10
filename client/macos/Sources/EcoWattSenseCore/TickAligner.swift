@@ -38,14 +38,14 @@ public struct SMCReading: Equatable, Sendable {
 /// the tick that PSTR describes. All the numbers are then from the same second.
 ///
 /// That second is not "now". The SMC publishes its numbers late. We compared
-/// them with powermetrics, which prints each sample right after its interval
-/// ends, while the CPU load jumped around (MacBook Pro M4 Pro, macOS 27). The
-/// best match was 1.45 to 1.6 s (bootstrap 90% interval 1.4 to 1.6 s). So the
-/// date of an aligned reading is the poll date minus `latency`.
+/// them with the IOReport energy counters (the source of the chip numbers),
+/// polled 8 times a second while the CPU load jumped around (MacBook Pro M4 Pro,
+/// macOS 27). Two runs gave 0.90 s and 0.95 s. So the date of an aligned reading
+/// is the poll date minus `latency`, in the time frame of the IOReport readings.
 public struct TickAligner {
     /// How long before the poll the numbers really happened. Measured on one
-    /// Mac. Tools/sync-check repeats the measurement.
-    public static let latency: TimeInterval = 1.5
+    /// Mac, in two runs. Tools/sync-check repeats the measurement.
+    public static let latency: TimeInterval = 0.9
 
     /// If PSTR does not change for this long (for example it is stuck), we
     /// still give a reading, so the app does not freeze.

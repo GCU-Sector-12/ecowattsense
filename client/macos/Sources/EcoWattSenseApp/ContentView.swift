@@ -74,18 +74,18 @@ struct StartView: View {
 
     private var explanation: String {
         guard let error = model.systemError else { return "Reading the power of this Mac." }
-        return "\(error) CPU, GPU and Neural Engine can still be read. macOS asks for your administrator password."
+        return "\(error) CPU, GPU and Neural Engine are read from the chip instead."
     }
 
     @ViewBuilder private var startControl: some View {
-        if model.status == .waitingForPassword {
-            ProgressView().controlSize(.small).padding(.top, 8)
-        } else {
-            Button("Start measuring", action: model.start)
+        if model.canUsePowermetrics {
+            Button("Use powermetrics (administrator password)", action: model.startChipsWithPassword)
                 .buttonStyle(.borderedProminent)
                 .tint(Palette.accent)
                 .controlSize(.large)
                 .padding(.top, 8)
+        } else {
+            ProgressView().controlSize(.small).padding(.top, 8)
         }
     }
 }

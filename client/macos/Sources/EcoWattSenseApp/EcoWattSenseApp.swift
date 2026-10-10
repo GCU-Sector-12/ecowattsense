@@ -28,12 +28,12 @@ struct EcoWattSenseApp: App {
         }
     }
 
-    /// The whole Mac reading needs no password, so it starts with the app.
-    /// Flags for looking at the UI: `-demo YES` (synthetic data, CPU/GPU detail
-    /// starts by itself too), `-demoPower battery|charging|plugged`, `-showSettings YES`.
+    /// Neither the whole Mac reading nor the chip detail needs a password, so both start with the app.
+    /// Flags for looking at the UI: `-demo YES` (synthetic data),
+    /// `-demoPower battery|charging|plugged`, `-showSettings YES`.
     private func applyLaunchFlags() {
         model.startSystem()
-        if model.isDemo { model.start() }
+        model.startChips()
         guard UserDefaults.standard.bool(forKey: "showSettings") else { return }
         SettingsButton.openSettings()
     }

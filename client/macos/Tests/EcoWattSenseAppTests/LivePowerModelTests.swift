@@ -17,6 +17,7 @@ private struct FakeSystemSource: SystemPowerSource {
 
 private struct FakeChipSource: PowerSource {
     let items: [PowerSample]
+    let arrivalDelay: TimeInterval = 0
 
     func samples() -> AsyncThrowingStream<PowerSample, Error> {
         AsyncThrowingStream { continuation in
@@ -71,7 +72,7 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
 /// the second of the chip sample that has just arrived.
 @MainActor @Test func theRestOfTheMacIsWorkedOutWhenTheWholeMacReadingArrives() async {
     let model = model(system: [charging(date: Date().addingTimeInterval(-0.5))], chips: [chips])
-    model.start()
+    model.startChips()
     await waitForPoints(model, count: 1)
     #expect(model.breakdown == nil)     // nothing to pair with yet
 
@@ -88,7 +89,7 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
 @MainActor @Test func theChipLinesAreDrawnWhereTheirSecondWas() async {
     let model = model(system: [], error: SystemPowerError.noBattery, chips: [chips])
     let before = Date()
-    model.start()
+    model.startChips()
     await waitForPoints(model, count: 1)
 
     // The middle of a one second interval is about half a second before it arrived.
@@ -103,7 +104,7 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
     for _ in 0..<200 where model.systemError == nil {
         try? await Task.sleep(nanoseconds: 10_000_000)
     }
-    model.start()
+    model.startChips()
     await waitForPoints(model, count: 1)
 
     let values = model.history.first?.values
@@ -117,7 +118,7 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
 
 @MainActor @Test func hidingTheDetailClearsTheLatestChipReading() async {
     let model = model(system: [charging()], chips: [chips])
-    model.start()
+    model.startChips()
     await waitForPoints(model, count: 1)
     model.stop()
     #expect(model.latest == nil)
@@ -131,4 +132,92 @@ private func waitForPoints(_ model: LivePowerModel, count: Int) async {
         try? await Task.sleep(nanoseconds: 10_000_000)
     }
     #expect(model.systemError == SystemPowerError.noBattery.errorDescription)
+}
+
+// MARK: - Several chip sources, one after the other
+
+private struct FailingChipSource: PowerSource {
+    let error: any Error
+    let arrivalDelay: TimeInterval = 0
+
+    func samples() -> AsyncThrowingStream<PowerSample, Error> {
+        AsyncThrowingStream { $0.finish(throwing: error) }
+    }
+}
+
+@MainActor
+private func chain(_ sources: [PowerSource]) -> LivePowerModel {
+    LivePowerModel(
+        sources: sources,
+        systemSource: FakeSystemSource(items: [], error: SystemPowerError.noBattery)
+    )
+}
+
+@MainActor
+private func waitForStatus(_ model: LivePowerModel, _ done: (LivePowerModel.Status) -> Bool) async {
+    for _ in 0..<300 where !done(model.status) {
+        try? await Task.sleep(nanoseconds: 10_000_000)
+    }
+}
+
+@MainActor @Test func aSourceThatFailsHandsOverToTheNextOne() async {
+    let model = chain([
+        FailingChipSource(error: PowerMetricsError.passwordlessNotSet),
+        FakeChipSource(items: [chips]),
+    ])
+    model.startChips()
+    await waitForPoints(model, count: 1)
+
+    #expect(model.latest?.cpuMillijoules == 3000)
+    #expect(model.history.first?.values[.cpu] == 3)
+}
+
+@MainActor @Test func whenEverySourceFailsTheMissingSetupIsTheAdvice() async {
+    let model = chain([
+        FailingChipSource(error: PowerMetricsError.passwordlessNotSet),
+        FailingChipSource(error: PowerMetricsError.passwordlessNotSet),
+        FailingChipSource(error: IOReportError.countersNotUpdating),
+    ])
+    model.startChips()
+    await waitForStatus(model) { if case .failed = $0 { return true } else { return false } }
+
+    guard case .failed(let message) = model.status else {
+        Issue.record("expected a failure, got \(model.status)")
+        return
+    }
+    #expect(message.contains("one-time setup"))
+    #expect(message.contains("install-passwordless-powermetrics.sh"))
+}
+
+@MainActor @Test func withoutAMissingSetupTheLastErrorIsShown() async {
+    let model = chain([FailingChipSource(error: IOReportError.countersNotUpdating)])
+    model.startChips()
+    await waitForStatus(model) { if case .failed = $0 { return true } else { return false } }
+    #expect(model.status == .failed(IOReportError.countersNotUpdating.errorDescription ?? ""))
+}
+
+@MainActor @Test func theSummaryNamesTheSetupEvenWhenItWasNotTheLastFailure() {
+    let text = LivePowerModel.summary(of: [PowerMetricsError.passwordlessNotSet, PowerMetricsError.streamEnded])
+    #expect(text.contains("one-time setup"))
+}
+
+private struct SampleThenFailureSource: PowerSource {
+    let sample: PowerSample
+    let arrivalDelay: TimeInterval = 0
+
+    func samples() -> AsyncThrowingStream<PowerSample, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(sample)
+            continuation.finish(throwing: IOReportError.countersNotUpdating)
+        }
+    }
+}
+
+@MainActor @Test func oldChipNumbersDoNotStayOnScreenAfterTheSourceFails() async {
+    let model = chain([SampleThenFailureSource(sample: chips)])
+    model.startChips()
+    await waitForStatus(model) { if case .failed = $0 { return true } else { return false } }
+
+    #expect(model.latest == nil)
+    #expect(model.breakdown == nil)
 }

@@ -10,14 +10,17 @@ struct PowerPoint: Identifiable {
     let values: [ChartSeries: Double]
 }
 
-/// Two live sources feed this model:
-/// - whole Mac power from the battery controller and the SMC. No password. Starts at launch.
-/// - CPU, GPU and Neural Engine from powermetrics. Needs root, so only on request.
+/// Two live sources feed this model, and neither needs a password:
+/// - whole Mac power from the battery controller and the SMC
+/// - CPU, GPU, Neural Engine, memory and display engine from the chip's energy counters (IOReport)
+/// powermetrics needs root. After a one-time setup (Scripts/install-passwordless-powermetrics.sh)
+/// it runs without a password. Otherwise the macOS password dialog is the fallback, on request.
 @MainActor
 final class LivePowerModel: ObservableObject {
-    /// State of the powermetrics detail (CPU, GPU, Neural Engine).
+    /// State of the chip detail (CPU, GPU, Neural Engine, memory, display engine).
     enum Status: Equatable {
         case stopped
+        case starting
         case waitingForPassword
         case running
         case failed(String)
@@ -34,13 +37,16 @@ final class LivePowerModel: ObservableObject {
     /// True when the numbers are synthetic (`-demo YES`).
     let isDemo: Bool
 
-    private let source: PowerSource
+    /// Tried in this order. The first one that works is used.
+    private let sources: [PowerSource]
+    private let fallbackSource: PowerSource?
     private let systemSource: SystemPowerSource
     private let historyWindow: TimeInterval = 300  // keep 5 minutes
     private var task: Task<Void, Never>?
     private var systemTask: Task<Void, Never>?
     private var pointCount = 0
     private var matcher = ChipMatcher()
+    private var activeArrivalDelay: TimeInterval = 0
 
     // Energy. Whole Mac when the battery controller works, else CPU + GPU + ANE.
     private var systemMillijoules = 0.0
@@ -49,10 +55,28 @@ final class LivePowerModel: ObservableObject {
     private var sampleMillijoules = 0.0
     private var sampleSeconds = 0.0
 
-    init(source: PowerSource, systemSource: SystemPowerSource, isDemo: Bool = false) {
-        self.source = source
+    init(
+        sources: [PowerSource],
+        fallbackSource: PowerSource? = nil,
+        systemSource: SystemPowerSource,
+        isDemo: Bool = false
+    ) {
+        self.sources = sources
+        self.fallbackSource = fallbackSource
         self.systemSource = systemSource
         self.isDemo = isDemo
+    }
+
+    convenience init(
+        source: PowerSource,
+        fallbackSource: PowerSource? = nil,
+        systemSource: SystemPowerSource,
+        isDemo: Bool = false
+    ) {
+        self.init(
+            sources: [source], fallbackSource: fallbackSource,
+            systemSource: systemSource, isDemo: isDemo
+        )
     }
 
     /// Real sources, or demo sources when the app starts with `-demo YES`.
@@ -60,7 +84,12 @@ final class LivePowerModel: ObservableObject {
         let defaults = UserDefaults.standard
         guard defaults.bool(forKey: "demo") else {
             return LivePowerModel(
-                source: FifoPowerSource.administratorPrompt,
+                sources: [
+                    IOReportPowerSource(withPump: true),  // CPU, GPU, memory, display. Needs the one-time setup.
+                    SudoPowerSource(),                    // CPU, GPU, Neural Engine. Needs the one-time setup.
+                    IOReportPowerSource(),                // Works if something else keeps the counters moving.
+                ],
+                fallbackSource: FifoPowerSource.administratorPrompt,
                 systemSource: RegistrySystemPowerSource()
             )
         }
@@ -81,8 +110,9 @@ final class LivePowerModel: ObservableObject {
 
     // MARK: - What the views read
 
-    var canStart: Bool {
-        task == nil
+    /// powermetrics, with the administrator password, can be tried when the chip counters fail.
+    var canUsePowermetrics: Bool {
+        fallbackSource != nil && task == nil
     }
 
     var hasWholeMac: Bool {
@@ -153,10 +183,18 @@ final class LivePowerModel: ObservableObject {
 
     // MARK: - CPU, GPU, Neural Engine (needs root)
 
-    func start() {
+    /// Reads the chip detail without asking for a password. Starts with the app.
+    func startChips() {
         guard task == nil else { return }
+        status = .starting
+        task = Task { await consume(sources) }
+    }
+
+    /// Fallback: powermetrics through the macOS password dialog, for this session.
+    func startChipsWithPassword() {
+        guard task == nil, let fallbackSource else { return }
         status = .waitingForPassword
-        task = Task { await consume() }
+        task = Task { await consume([fallbackSource]) }
     }
 
     func stop() {
@@ -168,16 +206,31 @@ final class LivePowerModel: ObservableObject {
         status = .stopped
     }
 
-    private func consume() async {
-        do {
-            for try await sample in source.samples() {
-                receive(sample)
+    /// Tries the sources one after the other. When one fails (no setup, counters
+    /// not moving, process ended), the next one takes over.
+    private func consume(_ chain: [PowerSource]) async {
+        var failures: [Error] = []
+        for chipSource in chain {
+            activeArrivalDelay = chipSource.arrivalDelay
+            do {
+                for try await sample in chipSource.samples() {
+                    receive(sample)
+                }
+                finish(with: .stopped)
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                failures.append(error)
             }
-        } catch {
-            finish(with: .failed(error.localizedDescription))
-            return
         }
-        finish(with: .stopped)
+        finish(with: .failed(Self.summary(of: failures)))
+    }
+
+    /// One message for all the failures. The missing setup is the one the user can fix.
+    static func summary(of failures: [Error]) -> String {
+        let needsSetup = failures.contains { ($0 as? PowerMetricsError) == .passwordlessNotSet }
+        guard needsSetup else { return failures.last?.localizedDescription ?? "No chip readings." }
+        return "CPU, GPU and memory need a one-time setup: run Scripts/install-passwordless-powermetrics.sh in Terminal. After that there is no password."
     }
 
     /// Ignored when `stop()` already ran, so a late result cannot overwrite it.
@@ -185,6 +238,10 @@ final class LivePowerModel: ObservableObject {
         guard task != nil else { return }
         task = nil
         status = newStatus
+        guard case .failed = newStatus else { return }
+        // Old chip numbers must not stay on screen as if they were current.
+        latest = nil
+        breakdown = nil
     }
 
     private func receive(_ sample: PowerSample) {
@@ -194,17 +251,24 @@ final class LivePowerModel: ObservableObject {
         sampleMillijoules += sample.totalMillijoules
 
         // The line is drawn where the second really was, not when the sample arrived.
-        let middle = matcher.add(sample, arrivedAt: Date())
-        appendPoint(time: middle, values: [
-            .cpu: sample.cpuMilliwatts / 1000,
-            .gpu: sample.gpuMilliwatts / 1000,
-            .ane: sample.aneMilliwatts / 1000,
-        ])
+        let middle = matcher.add(sample, arrivedAt: Date(), arrivalDelay: activeArrivalDelay)
+        appendPoint(time: middle, values: chipValues(sample))
 
         // With a whole Mac reading, the rest is worked out when that reading comes
         // (see pairWithChips). Without one there is nothing to pair with.
         guard systemError != nil else { return }
         breakdown = PowerBreakdown(chips: sample, wholeMacMilliwatts: nil)
+    }
+
+    private func chipValues(_ sample: PowerSample) -> [ChartSeries: Double] {
+        var values: [ChartSeries: Double] = [
+            .cpu: sample.cpuMilliwatts / 1000,
+            .gpu: sample.gpuMilliwatts / 1000,
+            .ane: sample.aneMilliwatts / 1000,
+        ]
+        values[.memory] = sample.memoryMilliwatts.map { $0 / 1000 }
+        values[.display] = sample.displayMilliwatts.map { $0 / 1000 }
+        return values
     }
 
     // MARK: - Chart

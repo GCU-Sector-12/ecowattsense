@@ -7,6 +7,7 @@ public enum PowerMetricsError: Error, Equatable, LocalizedError {
     case needsRoot
     case adminCancelled
     case streamEnded
+    case passwordlessNotSet
     case powermetricsFailed(status: Int32, message: String)
 
     public var errorDescription: String? {
@@ -23,6 +24,8 @@ public enum PowerMetricsError: Error, Equatable, LocalizedError {
             return "The administrator password was not entered."
         case .streamEnded:
             return "powermetrics stopped sending data."
+        case .passwordlessNotSet:
+            return "Reading without a password is not set up. Run Scripts/install-passwordless-powermetrics.sh once."
         case .powermetricsFailed(let status, let message):
             return "powermetrics exited with status \(status): \(message)"
         }

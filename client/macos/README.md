@@ -2,45 +2,48 @@
 
 Swift app that shows the hardware power of this Mac live, for a MacBook.
 
-| What | Where it comes from | Root? | Update |
+| What | Where it comes from | Password? | Update |
 |---|---|---|---|
 | Whole Mac power | SMC key `PSTR` | no | every second |
 | Adapter input, battery current | SMC `PDTR`, `B0AC`, `B0AV` | no | every second |
 | Charge state, percent, time, adapter size, adapter loss | `AppleSmartBattery` (IOKit) | no | once a minute |
-| CPU, GPU, Neural Engine | Apple's `powermetrics` | **yes** (password dialog) | every second |
-| Rest of the Mac | whole Mac minus CPU, GPU and Neural Engine | derived | |
+| CPU, GPU, Neural Engine, memory, display engine | chip energy counters (IOReport), kept moving by a root `powermetrics` | **once** (setup), see below | every second |
+| Rest of the Mac | whole Mac minus the chip parts | derived | |
 | From the wall | adapter input + adapter loss | estimate | |
 
-The whole Mac part starts with the app and needs no password. CPU, GPU and Neural
-Engine are only a part of the total (display, memory, storage, wireless and fans are
-the rest), so they are read only when you press "Show CPU, GPU and Neural Engine".
+The whole Mac part starts with the app and never needs a password.
 
-"From the wall" is an estimate. A Mac cannot measure the AC side, so we take the DC
-power the adapter delivers and add the adapter's own loss (about 9%). The loss is
-stored by the battery controller in units of mW / 3.6. This was checked against the
-controller's own `WallEnergyEstimate` on a real capture, not against a meter at the
-socket. The SMC keys are not documented by Apple.
+## The password, and how to get rid of it
 
-```
-Sources/EcoWattSenseCore   parser, decoder, power sources, cost (no UI, fully tested)
-Sources/EcoWattSenseApp    SwiftUI window, settings, theme
-Sources/ewsprobe           small command line probe
-Tests/                     run with: swift test
-Tools/sync-check           measures how late the SMC numbers are (needs the password once)
-AppBundle/Info.plist       used by Scripts/build-app.sh
-```
+CPU, GPU and memory power come from Apple's energy counters. We checked on a MacBook Pro
+M4 Pro (macOS 27.2): reading them needs no root, **but the counters only move while a process
+with an Apple entitlement runs**. powermetrics has it. In a test the CPU counter moved for the
+3 seconds powermetrics ran and stood still for the next 15 minutes. So there is no way around
+root for the chip detail on this macOS. What we can do is ask once instead of every time.
 
-## Build and run
+The app tries, in this order, and uses the first that works:
+
+1. `powermetrics` through `sudo -n` as a pump, plus the IOReport counters (CPU, GPU, Neural Engine,
+   **memory, display engine**). Needs the one-time setup below.
+2. powermetrics through `sudo -n`, its own numbers (CPU, GPU, Neural Engine). Same setup.
+3. The IOReport counters alone. Works only if something else keeps them moving.
+4. If all of these fail, the card says what to do, and a button asks for the administrator
+   password in the macOS dialog, for this session only.
+
+**One-time setup (no password after that).** Run it yourself in Terminal. It changes a system
+setting, so the app never does it for you:
 
 ```bash
 cd client/macos
-swift test                  # 78 tests, no root needed
-Scripts/build-app.sh        # builds .build/EcoWattSense.app (ad hoc signed)
-open .build/EcoWattSense.app
+sudo Scripts/install-passwordless-powermetrics.sh      # adds /etc/sudoers.d/ecowattsense-powermetrics
+sudo Scripts/uninstall-passwordless-powermetrics.sh    # removes it again
 ```
 
-The app is signed ad hoc, so it runs on the Mac that built it. A copy for other
-people needs Developer ID signing and notarisation (paid Apple Developer account).
+The rule lets your user run `/usr/bin/powermetrics` as root without a password with **exactly**
+`--samplers cpu_power,gpu_power,ane_power --format plist -i 1000`. Any other powermetrics call still
+asks. powermetrics is in `/usr/bin`, which macOS protects. The catch: any program that runs as you
+can start that one command as root. It only reads power numbers. The script checks the rule with
+`visudo` before installing it. A test keeps the script and `SudoPowerSource.arguments` in step.
 
 ## Are the readings in step?
 
@@ -52,14 +55,15 @@ Not by themselves. We measured it, and the app corrects for it.
   on battery the Mac used 15.6 W but the battery gave 24.7 W in the same reading.
   `TickAligner` waits for PSTR to change and takes the other keys from the poll before.
   After that `adapter - whole Mac - battery` is 0.00 W in every reading.
-- The SMC numbers are also **late**: they describe the time about 1.5 s before they are
-  read (`TickAligner.latency`). powermetrics prints its sample right after the second ends,
-  so the newest whole Mac reading and the newest CPU/GPU sample are from different seconds.
-  `ChipMatcher` pairs each whole Mac reading with the chip sample of the same second.
-  "Rest of the Mac" then jitters 4.7 W instead of 10.6 W (replayed from a real recording in
-  `SynchronizationTests`).
-- So the whole Mac numbers on screen are about 1.5 s old. All of them are from the same second.
-- The 1.5 s was measured on one Mac (MacBook Pro M4 Pro, macOS 27). To measure another one:
+- The SMC numbers are also **late**: they describe the time about 0.9 s before they are
+  read (`TickAligner.latency`, measured against the IOReport counters in two runs: 0.90 s and
+  0.95 s). An earlier measurement against powermetrics gave 1.5 s, because powermetrics has its
+  own time frame (`ChipMatcher.powermetricsDelay`). `ChipMatcher` pairs each whole Mac reading with
+  the chip sample of the same second. With powermetrics "rest of the Mac" then jitters 4.7 W instead
+  of 10.6 W (replayed from a real recording in `SynchronizationTests`). With the IOReport counters
+  the newest sample already is the right one, and the jitter is about 5 W.
+- So the whole Mac numbers on screen are about 1 s old. All of them are from the same second.
+- The delay was measured on one Mac (MacBook Pro M4 Pro, macOS 27). To measure another one:
   `Tools/sync-check/run.sh` (asks for the administrator password, about 80 s, prints the best
   shift). Watch the balance live with `.build/debug/ewsprobe --watch 20`.
 
@@ -68,7 +72,7 @@ Not by themselves. We measured it, and the app corrects for it.
 - Appearance: Match macOS (default, dark mode follows the Mac), Light, Dark
 - Chart time range: 1, 2 or 5 minutes
 - Which lines the chart shows (checkboxes): Whole Mac (default), From the wall, Battery,
-  CPU, GPU, Neural Engine, Rest of the Mac. Lines that are an estimate or a difference
+  CPU, GPU, Neural Engine, Memory, Display engine, Rest of the Mac. Lines that are an estimate or a difference
   (From the wall, Rest of the Mac) are dashed. Battery is signed: above 0 charging,
   below 0 draining. You can untick everything
 - Electricity price in pence per kWh (default 25, a placeholder until the team decides)

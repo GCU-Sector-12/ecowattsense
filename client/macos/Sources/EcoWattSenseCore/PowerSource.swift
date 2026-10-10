@@ -4,6 +4,10 @@ import Foundation
 /// The app only knows this protocol, so the way we get root can change later.
 public protocol PowerSource: Sendable {
     func samples() -> AsyncThrowingStream<PowerSample, Error>
+
+    /// How long after the end of its interval a sample arrives. Used to put the
+    /// sample at the right moment (see `ChipMatcher`). 0 when we read the counters ourselves.
+    var arrivalDelay: TimeInterval { get }
 }
 
 /// Reads samples from a named pipe (FIFO) that another process writes to.
@@ -32,6 +36,9 @@ public struct FifoPowerSource: PowerSource {
         let shell = "\(command) > '\(fifo.path)' 2>/dev/null < /dev/null &"
         try AppleScriptShell.run(shell, asAdministrator: true)
     }
+
+    /// A powermetrics sample, placed in the time frame of the IOReport readings.
+    public var arrivalDelay: TimeInterval { ChipMatcher.powermetricsDelay }
 
     public func samples() -> AsyncThrowingStream<PowerSample, Error> {
         AsyncThrowingStream { continuation in

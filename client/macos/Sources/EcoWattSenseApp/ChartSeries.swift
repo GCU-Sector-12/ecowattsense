@@ -8,6 +8,8 @@ enum ChartSeries: String, CaseIterable, Identifiable {
     case cpu
     case gpu
     case ane
+    case memory
+    case display
     case rest
 
     var id: String { rawValue }
@@ -21,6 +23,8 @@ enum ChartSeries: String, CaseIterable, Identifiable {
         case .cpu: "CPU"
         case .gpu: "GPU"
         case .ane: "Neural Engine"
+        case .memory: "Memory"
+        case .display: "Display engine"
         case .rest: "Rest of the Mac"
         }
     }
@@ -30,8 +34,10 @@ enum ChartSeries: String, CaseIterable, Identifiable {
         switch self {
         case .wall: "Estimate, drawn dashed. 0 W on battery."
         case .battery: "Above 0 the battery charges, below 0 it gives power."
-        case .rest: "Whole Mac minus CPU, GPU and Neural Engine, drawn dashed. Appears after you press Show CPU, GPU and Neural Engine."
-        case .cpu, .gpu, .ane: "Appears after you press Show CPU, GPU and Neural Engine."
+        case .rest: "Whole Mac minus the chip parts above, drawn dashed."
+        case .memory: "Memory chips and their controllers (IOReport DRAM, DCS, AMCC)."
+        case .display: "The display engine of the chip, not the panel and its backlight."
+        case .cpu, .gpu, .ane: nil
         case .wholeMac: nil
         }
     }
@@ -50,6 +56,8 @@ enum ChartSeries: String, CaseIterable, Identifiable {
         case .cpu: Color(light: 0x0E7C86, dark: 0x3CC4CF)
         case .gpu: Color(light: 0xC2418F, dark: 0xE879B9)
         case .ane: Color(light: 0x64748B, dark: 0x94A3B8)
+        case .memory: Color(light: 0x4F46E5, dark: 0x818CF8)
+        case .display: Color(light: 0xA21CAF, dark: 0xE879F9)
         case .rest: Color(light: 0x8B5E34, dark: 0xD4A373)
         }
     }
