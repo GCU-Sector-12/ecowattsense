@@ -5,6 +5,8 @@ public enum PowerMetricsError: Error, Equatable, LocalizedError {
     case invalidSample(index: Int)
     case invalidElapsedTime(index: Int)
     case needsRoot
+    case adminCancelled
+    case streamEnded
     case powermetricsFailed(status: Int32, message: String)
 
     public var errorDescription: String? {
@@ -17,6 +19,10 @@ public enum PowerMetricsError: Error, Equatable, LocalizedError {
             return "sample \(index) has no elapsed time"
         case .needsRoot:
             return "powermetrics needs root. Run with sudo."
+        case .adminCancelled:
+            return "The administrator password was not entered."
+        case .streamEnded:
+            return "powermetrics stopped sending data."
         case .powermetricsFailed(let status, let message):
             return "powermetrics exited with status \(status): \(message)"
         }

@@ -7,10 +7,12 @@ let package = Package(
     products: [
         .library(name: "EcoWattSenseCore", targets: ["EcoWattSenseCore"]),
         .executable(name: "ewsprobe", targets: ["ewsprobe"]),
+        .executable(name: "EcoWattSenseApp", targets: ["EcoWattSenseApp"]),
     ],
     targets: [
         .target(name: "EcoWattSenseCore"),
         .executableTarget(name: "ewsprobe", dependencies: ["EcoWattSenseCore"]),
+        .executableTarget(name: "EcoWattSenseApp", dependencies: ["EcoWattSenseCore"]),
         .testTarget(
             name: "EcoWattSenseCoreTests",
             dependencies: ["EcoWattSenseCore"],

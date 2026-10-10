@@ -5,13 +5,21 @@ import Foundation
 /// Only the keys we need are decoded. Other keys are ignored on purpose.
 public enum PowerMetricsParser {
     public static func parseStream(_ data: Data) throws -> [PowerSample] {
-        let chunks = data.split(separator: 0).filter { !isBlank($0) }
-        guard !chunks.isEmpty else { throw PowerMetricsError.noSamples }
-        return try chunks.enumerated().map { try parse(Data($1), index: $0) }
+        let samples = try parseAvailable(data)
+        guard !samples.isEmpty else { throw PowerMetricsError.noSamples }
+        return samples
     }
 
-    private static func parse(_ chunk: Data, index: Int) throws -> PowerSample {
-        guard let raw = try? PropertyListDecoder().decode(RawSample.self, from: chunk) else {
+    /// Like `parseStream`, but an input without samples gives an empty array.
+    public static func parseAvailable(_ data: Data) throws -> [PowerSample] {
+        let chunks = data.split(separator: 0).filter { !$0.allSatisfy(isSeparator) }
+        return try chunks.enumerated().map { try parseChunk(Data($1), index: $0) }
+    }
+
+    /// Parses one plist document. Leading NUL and whitespace are skipped.
+    public static func parseChunk(_ chunk: Data, index: Int = 0) throws -> PowerSample {
+        let document = Data(chunk.drop(while: isSeparator))
+        guard let raw = try? PropertyListDecoder().decode(RawSample.self, from: document) else {
             throw PowerMetricsError.invalidSample(index: index)
         }
         guard raw.elapsedNs > 0 else {
@@ -27,8 +35,8 @@ public enum PowerMetricsParser {
         )
     }
 
-    private static func isBlank(_ chunk: Data) -> Bool {
-        chunk.allSatisfy { $0 == 0x0A || $0 == 0x0D || $0 == 0x20 }
+    private static func isSeparator(_ byte: UInt8) -> Bool {
+        byte == 0x00 || byte == 0x0A || byte == 0x0D || byte == 0x20
     }
 }
 

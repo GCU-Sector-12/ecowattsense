@@ -6,13 +6,15 @@ import Foundation
 public enum PowerMetricsRunner {
     public static let executable = URL(fileURLWithPath: "/usr/bin/powermetrics")
 
-    public static func arguments(sampleCount: Int, intervalMilliseconds: Int) -> [String] {
-        [
+    /// `sampleCount` nil means "keep sending samples until stopped".
+    public static func arguments(sampleCount: Int?, intervalMilliseconds: Int) -> [String] {
+        let base = [
             "--samplers", "cpu_power,gpu_power,ane_power",
             "--format", "plist",
             "-i", String(intervalMilliseconds),
-            "-n", String(sampleCount),
         ]
+        guard let sampleCount else { return base }
+        return base + ["-n", String(sampleCount)]
     }
 
     public static func run(
