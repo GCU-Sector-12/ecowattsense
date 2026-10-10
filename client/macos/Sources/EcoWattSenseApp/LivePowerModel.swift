@@ -28,7 +28,7 @@ final class LivePowerModel: ObservableObject {
     private let historyLimit = 120
     private var task: Task<Void, Never>?
 
-    init(source: PowerSource = AdminPromptPowerSource()) {
+    init(source: PowerSource = FifoPowerSource.administratorPrompt) {
         self.source = source
     }
 
