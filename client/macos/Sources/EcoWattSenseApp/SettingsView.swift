@@ -2,81 +2,179 @@ import AppKit
 import SwiftUI
 
 /// The Settings window (menu EcoWattSense > Settings, or Command-comma).
+/// Built like System Settings: a sidebar with the pages, and grouped settings on the right.
 struct SettingsView: View {
+    @AppStorage("settingsPage") private var storedPage = SettingsPage.general.rawValue
+
+    private var page: Binding<SettingsPage?> {
+        Binding(
+            get: { SettingsPage(stored: storedPage) },
+            set: { storedPage = ($0 ?? .general).rawValue }
+        )
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            List(SettingsPage.allCases, selection: page) { page in
+                SidebarRow(page: page)
+            }
+            .listStyle(.sidebar)
+            .frame(width: 200)
+
+            Divider()
+
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: 700, height: 500)
+        .background(WindowTitle(SettingsPage(stored: storedPage).title))
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch SettingsPage(stored: storedPage) {
+        case .general: GeneralSettings()
+        case .appearance: AppearanceSettings()
+        case .chart: ChartSettings()
+        case .electricity: ElectricitySettings()
+        case .about: AboutSettings()
+        }
+    }
+}
+
+/// Puts the name of the page in the title of the window, like System Settings does.
+/// (`navigationTitle` only works inside a navigation view, and that one adds a toolbar.)
+struct WindowTitle: NSViewRepresentable {
+    private let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        NSView()
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { view.window?.title = title }
+    }
+}
+
+/// The small gray text under a group of settings, at the left edge like in System Settings.
+struct Footnote: View {
+    private let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A row of the sidebar: a colored rounded square with a white symbol, and the name.
+struct SidebarRow: View {
+    let page: SettingsPage
+
+    var body: some View {
+        Label {
+            Text(page.title)
+        } icon: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6).fill(page.color)
+                Image(systemName: page.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 24, height: 24)
+        }
+        .tag(page)
+    }
+}
+
+// MARK: - General
+
+struct GeneralSettings: View {
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
         Form {
-            startupSection
-            appearanceSection
-            chartSection
-            seriesSection
-            electricitySection
+            Section {
+                Toggle("Start at login", isOn: Binding(
+                    get: { settings.launchAtLogin },
+                    set: { settings.setLaunchAtLogin($0) }
+                ))
+            } footer: {
+                Footnote(settings.launchAtLoginMessage ?? "Starts EcoWattSense when you log in to this Mac.")
+            }
+
+            Section {
+                Toggle("Show power in the menu bar", isOn: $settings.showInMenuBar)
+                Toggle("Hide the Dock icon when the window is closed", isOn: $settings.hideDockIcon)
+                    .disabled(!settings.showInMenuBar)
+            } header: {
+                Text("Menu bar")
+            } footer: {
+                Footnote("With the menu bar item on, closing the window keeps measuring. Quit from the menu bar item, the Dock icon, or with ⌘Q. Hide the Dock icon only if you can see the menu bar item: a full menu bar can hide it, and then there is no way back to the window.")
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    private var startupSection: some View {
-        Section("Startup") {
-            Toggle("Start at login", isOn: Binding(
-                get: { settings.launchAtLogin },
-                set: { settings.setLaunchAtLogin($0) }
-            ))
-            loginMessage
-            Toggle("Show power in the menu bar", isOn: $settings.showInMenuBar)
-            Text("With it on, closing the window keeps measuring. Quit from the menu bar item or the Dock icon, or with ⌘Q.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle("Hide the Dock icon when the window is closed", isOn: $settings.hideDockIcon)
-                .disabled(!settings.showInMenuBar)
-            Text("Only if you can see the menu bar item. A full menu bar can hide it, and then there is no way back to the window.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
+// MARK: - Appearance
 
-    @ViewBuilder private var loginMessage: some View {
-        if let message = settings.launchAtLoginMessage {
-            Text(message).font(.caption).foregroundStyle(.secondary)
-        }
-    }
+struct AppearanceSettings: View {
+    @EnvironmentObject private var settings: AppSettings
 
-    private var appearanceSection: some View {
-        Section("Appearance") {
-            Picker("Theme", selection: $settings.appearance) {
-                ForEach(AppearanceChoice.allCases) { choice in
-                    Text(choice.title).tag(choice)
+    var body: some View {
+        Form {
+            Section {
+                Picker("Appearance", selection: $settings.appearance) {
+                    ForEach(AppearanceChoice.allCases) { choice in
+                        Text(choice.title).tag(choice)
+                    }
                 }
-            }
-            .pickerStyle(.segmented)
-            Text("Match macOS turns dark mode on when your Mac uses dark mode.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var chartSection: some View {
-        Section("Chart") {
-            Picker("Time range", selection: $settings.chartMinutes) {
-                ForEach(AppSettings.chartMinutesOptions, id: \.self) { minutes in
-                    Text("\(minutes) min").tag(minutes)
-                }
-            }
-            .pickerStyle(.segmented)
-        }
-    }
-
-    private var seriesSection: some View {
-        Section("Show on the chart") {
-            ForEach(ChartSeries.allCases) { series in
-                Toggle(isOn: isShown(series)) {
-                    SeriesLabel(series: series)
-                }
-                .toggleStyle(.checkbox)
+            } footer: {
+                Footnote("Match macOS turns dark mode on when your Mac uses dark mode.")
             }
         }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Chart
+
+struct ChartSettings: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section("Time range") {
+                Picker("Show the last", selection: $settings.chartMinutes) {
+                    ForEach(AppSettings.chartMinutesOptions, id: \.self) { minutes in
+                        Text(minutes == 1 ? "1 minute" : "\(minutes) minutes").tag(minutes)
+                    }
+                }
+            }
+
+            Section {
+                ForEach(ChartSeries.allCases) { series in
+                    Toggle(isOn: isShown(series)) {
+                        SeriesLabel(series: series)
+                    }
+                }
+            } header: {
+                Text("Lines")
+            } footer: {
+                Footnote("Lines that are an estimate or a difference (From the wall, Rest of the Mac) are dashed. Battery is signed: above 0 it charges, below 0 it gives power.")
+            }
+        }
+        .formStyle(.grouped)
     }
 
     private func isShown(_ series: ChartSeries) -> Binding<Bool> {
@@ -85,18 +183,66 @@ struct SettingsView: View {
             set: { settings.setSeries(series, visible: $0) }
         )
     }
+}
 
-    private var electricitySection: some View {
-        Section("Electricity") {
-            TextField(
-                "Price, pence per kWh",
-                value: $settings.pencePerKilowattHour,
-                format: .number
-            )
-            Text("Used for the cost per day. 25 p is a placeholder until the team chooses the first tariff.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+// MARK: - Electricity
+
+struct ElectricitySettings: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Price") {
+                    HStack(spacing: 6) {
+                        TextField("Price", value: $settings.pencePerKilowattHour, format: .number)
+                            .labelsHidden()
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 70)
+                        Text("p per kWh").foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Footnote("Used for the cost per day. 25 p is a placeholder until the team chooses the first tariff.")
+            }
         }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - About
+
+struct AboutSettings: View {
+    private var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development build"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 6) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 72, height: 72)
+                    Text("EcoWattSense").font(.title2.weight(.semibold))
+                    Text("Version \(version)").foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            }
+
+            Section {
+                LabeledContent("Whole Mac", value: "Battery controller and SMC")
+                LabeledContent("CPU, GPU, memory, display engine", value: "Chip energy counters")
+                LabeledContent("From the wall", value: "Estimate")
+                LabeledContent("Rest of the Mac", value: "Whole Mac minus the chip parts")
+            } header: {
+                Text("Where the numbers come from")
+            } footer: {
+                Footnote("The chip numbers need a one-time setup, see Scripts/install-passwordless-powermetrics.sh. Whole Mac needs no password.")
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

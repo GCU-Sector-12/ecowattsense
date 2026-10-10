@@ -89,7 +89,10 @@ closed is shown again, and SwiftUI's `MenuBarExtra` made it loop at launch (1 cr
 So the menu bar item is plain AppKit (`StatusItemController`), the models are not `@StateObject`s of
 the App, and the window is hidden with `orderOut`.
 
-## Settings (menu EcoWattSense > Settings, or the gear button)
+## Settings (menu EcoWattSense > Settings, ⌘, or the gear button)
+
+Built like System Settings: a sidebar with General, Appearance, Chart, Electricity and About, and grouped settings on the right.
+
 
 - Appearance: Match macOS (default, dark mode follows the Mac), Light, Dark
 - Chart time range: 1, 2 or 5 minutes
@@ -107,7 +110,7 @@ Demo data is synthetic and the window says so. It is not a measurement.
 open -n .build/EcoWattSense.app --args -demo YES                      # synthetic data, on battery
 open -n .build/EcoWattSense.app --args -demo YES -demoPower charging  # or: plugged
 open -n .build/EcoWattSense.app --args -demo YES -appearance dark     # force a theme
-open -n .build/EcoWattSense.app --args -demo YES -showSettings YES    # open Settings
+open -n .build/EcoWattSense.app --args -demo YES -showSettings YES -settingsPage chart   # open Settings on a page (general, appearance, chart, electricity, about)
 open -n .build/EcoWattSense.app --args -closeWindowAfter 4 -reopenAfter 3   # try hide and show
 open -n .build/EcoWattSense.app --args -showInMenuBar NO -hideDockIcon YES  # settings from the command line
 open -n .build/EcoWattSense.app --args -demo YES -chartSeries wholeMac,wall,cpu,rest   # pick chart lines
