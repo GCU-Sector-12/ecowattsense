@@ -59,12 +59,12 @@ func balanceLine(_ snapshot: SystemPowerSnapshot) -> String {
     )
 }
 
-func watch(seconds: Double) throws {
-    let reader = SystemPowerReader()
+/// Goes through the same source the app uses, so the real polling rhythm is what is tested.
+func watch(seconds: Double) async throws {
     let end = Date().addingTimeInterval(seconds)
-    while Date() < end {
-        if let snapshot = try reader.poll() { print(balanceLine(snapshot)) }
-        Thread.sleep(forTimeInterval: reader.pollInterval)
+    for try await snapshot in RegistrySystemPowerSource().snapshots() {
+        print(balanceLine(snapshot))
+        if Date() >= end { break }
     }
 }
 
@@ -106,7 +106,7 @@ func number(after flag: String) -> Double? {
 
 do {
     if let seconds = number(after: "--watch") {
-        try watch(seconds: seconds)
+        try await watch(seconds: seconds)
         exit(0)
     }
     if let seconds = number(after: "--chip") {

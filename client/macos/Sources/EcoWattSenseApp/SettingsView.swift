@@ -113,6 +113,14 @@ struct GeneralSettings: View {
             }
 
             Section {
+                Toggle("Pause CPU, GPU and memory while the window is hidden", isOn: $settings.pauseWhenHidden)
+            } header: {
+                Text("Energy use")
+            } footer: {
+                Footnote("Reading the chip detail takes a few percent of a core, and powermetrics runs next to it. With this on, both stop while nobody looks at the window or the menu bar window, and start again when you open it. The whole Mac power and the menu bar title keep running, at a tiny cost.")
+            }
+
+            Section {
                 Toggle("Show power in the menu bar", isOn: $settings.showInMenuBar)
                 Toggle("Hide the Dock icon when the window is closed", isOn: $settings.hideDockIcon)
                     .disabled(!settings.showInMenuBar)

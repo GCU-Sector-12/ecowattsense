@@ -40,6 +40,8 @@ final class AppSettings: ObservableObject {
     /// Off, because a full menu bar can hide our item (a MacBook with a notch does that).
     /// With the Dock icon gone as well there would be no way back to the window.
     static let defaultHideDockIcon = false
+    /// Stop reading CPU, GPU and memory while nobody looks at the window.
+    static let defaultPauseWhenHidden = true
 
     private enum Key {
         static let appearance = "appearance"
@@ -47,6 +49,7 @@ final class AppSettings: ObservableObject {
         static let chartSeries = "chartSeries"
         static let showInMenuBar = "showInMenuBar"
         static let hideDockIcon = "hideDockIcon"
+        static let pauseWhenHidden = "pauseWhenHidden"
         static let pencePerKilowattHour = "pencePerKilowattHour"
     }
 
@@ -87,6 +90,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(showInMenuBar, forKey: Key.showInMenuBar) }
     }
 
+    @Published var pauseWhenHidden: Bool {
+        didSet { defaults.set(pauseWhenHidden, forKey: Key.pauseWhenHidden) }
+    }
+
     /// Needs the menu bar item. The Dock icon goes away while the window is closed.
     @Published var hideDockIcon: Bool {
         didSet { defaults.set(hideDockIcon, forKey: Key.hideDockIcon) }
@@ -123,6 +130,7 @@ final class AppSettings: ObservableObject {
         launchAtLogin = loginItem.isEnabled
         showInMenuBar = Self.menuBarEnabled(in: defaults)
         hideDockIcon = Self.flag(Key.hideDockIcon, in: defaults, default: Self.defaultHideDockIcon)
+        pauseWhenHidden = Self.flag(Key.pauseWhenHidden, in: defaults, default: Self.defaultPauseWhenHidden)
         appearance = AppearanceChoice(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
 
         let minutes = defaults.integer(forKey: Key.chartMinutes)

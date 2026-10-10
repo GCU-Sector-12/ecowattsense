@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// With the menu bar item on, the red button hides the window and the app keeps measuring
@@ -7,12 +8,16 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
+    private var subscriptions = Set<AnyCancellable>()
 
     /// The menu bar item is plain AppKit, not SwiftUI's `MenuBarExtra`. With `MenuBarExtra` in
     /// the scene list SwiftUI sometimes ran into an endless loop of scene updates at launch
     /// (stack overflow, 1 crash in 6 to 20 starts, even when the App did not observe anything).
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = StatusItemController(settings: AppState.settings, model: AppState.model)
+        AppState.settings.$pauseWhenHidden
+            .sink { AppState.model.pausesWhenHidden = $0 }
+            .store(in: &subscriptions)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

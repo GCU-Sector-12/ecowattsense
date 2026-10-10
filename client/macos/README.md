@@ -89,6 +89,54 @@ closed is shown again, and SwiftUI's `MenuBarExtra` made it loop at launch (1 cr
 So the menu bar item is plain AppKit (`StatusItemController`), the models are not `@StateObject`s of
 the App, and the window is hidden with `orderOut`.
 
+## How much the app costs
+
+An energy monitor should not waste energy. Measured on a MacBook Pro M4 Pro (macOS 27), CPU of the
+app as a share of one core, with `top -pid <pid> -stats pid,cpu,idlew` (4 s apart):
+
+| | before | after |
+|---|---|---|
+| Window visible | 8 to 9% | **3.2%** |
+| Window hidden, menu bar only | 8 to 9% | **0.4%** |
+| Wakeups per second (hidden) | 5 | **2.4** |
+| powermetrics next to it (root, the pump) | 2.5% | **0% while hidden**, 1.9% while visible |
+
+What was found, by profiling with `sample`, per thread CPU (`ps -M`) and small benchmarks:
+
+- **One reading of the IOReport counters costs about 5 ms of CPU, almost whatever the number of
+  channels** (278 channels: 5.0% at 8 readings per second, 8 channels: 4.0%, 4 per second: 1.9%,
+  2.5 per second: 1.2%). Most of it is kernel time, which `sample` does not show. So the app reads twice
+  a second, not eight times. Replayed on a real recording, that is as accurate (1.7 W mean error
+  against powermetrics, against 1.8 W at 8 readings) and 1 per second is only a little worse (2.1 W).
+  It also subscribes only to the 8 channels it uses.
+- **The window was redrawn six to eight times a second**, because the model published every number
+  on its own. A third of the CPU was SwiftUI rebuilding the view tree and the chart. Now the screen is
+  redrawn at most once a second (`RefreshGate`), and not at all while nobody can see the window.
+- **Nobody looks, nothing is read.** While the window is hidden or covered, and the menu bar window is
+  closed, the app stops reading CPU, GPU and memory, and the root powermetrics ends. It starts again when
+  the window is shown. The whole Mac power (the SMC) and the menu bar title keep running.
+  Setting: General > Energy use. The password dialog path is never paused, because it cannot ask again by itself.
+- **The menu bar title** is the average of the last 3 seconds, not a number that changes every second. Each
+  change makes the menu bar redraw the item for itself and its copies, and that was the only work left
+  on the main thread while the window was hidden.
+- **SMC:** a key is described once and then read with one call (two before). After a new tick the app waits
+  0.75 s before looking again, because the next tick is at least 0.9 s away. The wakeups are given a little
+  room so the system can run them together with other work.
+- **Not worth it:** reading single properties of the battery instead of all of them. The whole read is 0.23 ms
+  once a second (0.02% of a core).
+
+Still open: the root powermetrics costs 1.9% of a core while the window is visible. The counters keep moving
+as long as powermetrics runs, and it is not known if a longer interval or fewer samplers would be enough.
+The sudoers rule allows exactly one command line, so trying it needs the rule to change.
+
+To measure again:
+
+```bash
+open -n .build/EcoWattSense.app
+top -l 7 -s 4 -pid $(pgrep -f Contents/MacOS/EcoWattSense | head -1) -stats pid,command,cpu,idlew,power
+sample $(pgrep -f Contents/MacOS/EcoWattSense | head -1) 8 -file profile.txt     # where the time goes
+```
+
 ## Settings (menu EcoWattSense > Settings, ⌘, or the gear button)
 
 Built like System Settings: a sidebar with General, Appearance, Chart, Electricity and About, and grouped settings on the right.

@@ -13,7 +13,12 @@ public struct IOReportPowerSource: PowerSource {
     public let pump: PumpKind?
 
     /// How often the counters are read. A sample comes about once per second.
-    private static let pollInterval: UInt64 = 125_000_000
+    /// Measured: a reading costs about 5 ms of CPU, so 8 readings per second took 4 to 5% of a core.
+    /// Replayed on a real recording, 2 readings per second are as accurate as 8 (1.7 W against
+    /// 1.8 W mean error against powermetrics), and 1 per second only a little worse (2.1 W).
+    private static let pollInterval: Duration = .milliseconds(500)
+    /// The system may delay a wakeup by this much, to run it together with others.
+    private static let pollTolerance: Duration = .milliseconds(150)
     /// If the CPU counter does not move for this long, IOReport does not work here.
     private static let frozenAfter: TimeInterval = 5
 
@@ -73,7 +78,7 @@ public struct IOReportPowerSource: PowerSource {
                 return
             }
             if let sample = sampler.ingest(counters, at: now) { continuation.yield(sample) }
-            try? await Task.sleep(nanoseconds: Self.pollInterval)
+            try? await Task.sleep(for: Self.pollInterval, tolerance: Self.pollTolerance)
         }
         continuation.finish()
     }

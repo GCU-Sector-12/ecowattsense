@@ -275,15 +275,15 @@ private func restSpread(matched: Bool) throws -> Double {
     return (rest.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(rest.count - 1)).squareRoot()
 }
 
-@Test func withTheChipCountersTheNewestSampleIsAlreadyTheSameSecond() throws {
-    // The SMC is 0.9 s late, so the newest one second sample of the chip counters is the
-    // matching one. Matching by time gives the same result. It matters for powermetrics,
-    // whose time frame is different (see SynchronizationTests).
+@Test func matchingTheSameSecondIsNotWorseThanTheNewestSampleWithTheChipCounters() throws {
+    // The SMC is 0.9 s late, so the newest one second sample of the chip counters is close to
+    // the matching one, and matching by time is at least as good. For powermetrics, whose time
+    // frame is different, it matters much more (see SynchronizationTests).
     let newest = try restSpread(matched: false)
     let matched = try restSpread(matched: true)
-    #expect(abs(matched - newest) < 0.05)
-    // Measured 5.2 W. Without the 0.9 s correction it was 6 to 8 W.
-    #expect(matched < 5.5)
+    #expect(matched <= newest + 0.01)
+    // Measured 4.65 W matched and 5.09 W newest. Without the 0.9 s correction it was 6 to 8 W.
+    #expect(matched < 5.0)
 }
 
 // MARK: - The counter that only moves while powermetrics runs (real recording)

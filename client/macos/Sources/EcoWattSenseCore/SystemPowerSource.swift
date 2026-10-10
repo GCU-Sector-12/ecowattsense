@@ -24,6 +24,13 @@ public final class SystemPowerReader: @unchecked Sendable {
         smc == nil ? 1 : 0.125
     }
 
+    /// How long to wait after a new snapshot before looking again. The SMC renews its keys once per
+    /// tick, and the shortest tick we measured was 0.90 s (typically 1.04 s), so looking sooner finds
+    /// nothing. Then come looks every `pollInterval` until the next tick is seen.
+    public var restAfterSnapshot: TimeInterval {
+        smc == nil ? 1 : 0.75
+    }
+
     /// One look. Returns a snapshot when there is a new one, else nil.
     public func poll() throws -> SystemPowerSnapshot? {
         guard let smc else {
@@ -92,15 +99,18 @@ public struct RegistrySystemPowerSource: SystemPowerSource {
         into continuation: AsyncThrowingStream<SystemPowerSnapshot, Error>.Continuation
     ) async {
         let reader = SystemPowerReader()
-        let pause = UInt64(reader.pollInterval * 1_000_000_000)
         while !Task.isCancelled {
+            let pause: TimeInterval
             do {
-                if let snapshot = try reader.poll() { continuation.yield(snapshot) }
+                let snapshot = try reader.poll()
+                if let snapshot { continuation.yield(snapshot) }
+                pause = snapshot == nil ? reader.pollInterval : reader.restAfterSnapshot
             } catch {
                 continuation.finish(throwing: error)
                 return
             }
-            try? await Task.sleep(nanoseconds: pause)
+            // A little room lets the system run the wakeup together with other work.
+            try? await Task.sleep(for: .seconds(pause), tolerance: .milliseconds(40))
         }
         continuation.finish()
     }

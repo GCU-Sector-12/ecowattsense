@@ -7,14 +7,17 @@ import SwiftUI
 ///
 /// Plain AppKit on purpose, see `AppDelegate`: SwiftUI's `MenuBarExtra` made SwiftUI loop at launch.
 @MainActor
-final class StatusItemController {
+final class StatusItemController: NSObject, NSPopoverDelegate {
     private var item: NSStatusItem?
     private let popover = NSPopover()
     private let model: LivePowerModel
+    private var title = MenuBarTitle()
     private var subscriptions = Set<AnyCancellable>()
 
     init(settings: AppSettings, model: LivePowerModel) {
         self.model = model
+        super.init()
+        popover.delegate = self
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(
             rootView: MenuBarContent(model: model) { [weak self] in self?.popover.performClose(nil) }
@@ -25,11 +28,18 @@ final class StatusItemController {
             .sink { [weak self] visible in self?.setVisible(visible) }
             .store(in: &subscriptions)
 
-        // The title follows the data, at most once a second.
-        model.objectWillChange
-            .throttle(for: .seconds(1), scheduler: RunLoop.main, latest: true)
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }
+        // The title follows the whole Mac readings, which come once a second, window or not.
+        model.systemUpdates
+            .sink { [weak self] in self?.updateTitle() }
             .store(in: &subscriptions)
+    }
+
+    nonisolated func popoverWillShow(_ notification: Notification) {
+        MainActor.assumeIsolated { model.setPopoverShown(true) }
+    }
+
+    nonisolated func popoverDidClose(_ notification: Notification) {
+        MainActor.assumeIsolated { model.setPopoverShown(false) }
     }
 
     private func setVisible(_ visible: Bool) {
@@ -59,8 +69,14 @@ final class StatusItemController {
         self.item = nil
     }
 
+    /// Setting the title makes the menu bar redraw the item, so it is a calm average (see `MenuBarTitle`).
     private func updateTitle() {
-        item?.button?.title = " " + Self.title(for: model.system)
+        guard let system = model.system else {
+            item?.button?.title = " " + Self.title(for: nil)
+            return
+        }
+        guard let text = title.add(watts: system.systemLoadMilliwatts / 1000, at: Date()) else { return }
+        item?.button?.title = " " + text
     }
 
     /// "17.4 W", or dashes before the first reading.

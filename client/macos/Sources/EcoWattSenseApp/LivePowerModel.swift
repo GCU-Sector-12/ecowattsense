@@ -1,3 +1,4 @@
+import Combine
 import EcoWattSenseCore
 import Foundation
 
@@ -26,13 +27,21 @@ final class LivePowerModel: ObservableObject {
         case failed(String)
     }
 
+    // Rare changes publish at once.
     @Published private(set) var status: Status = .stopped
-    @Published private(set) var latest: PowerSample?
-    /// CPU, GPU, Neural Engine and the rest, all from the same second.
-    @Published private(set) var breakdown: PowerBreakdown?
-    @Published private(set) var system: SystemPowerSnapshot?
     @Published private(set) var systemError: String?
-    @Published private(set) var history: [PowerPoint] = []
+
+    // The numbers change every second. They are NOT @Published: each one would redraw the
+    // whole window. `requestRefresh()` redraws once a second, and not at all while nobody
+    // looks (see `RefreshGate`).
+    private(set) var latest: PowerSample?
+    /// CPU, GPU, Neural Engine and the rest, all from the same second.
+    private(set) var breakdown: PowerBreakdown?
+    private(set) var system: SystemPowerSnapshot?
+    private(set) var history: [PowerPoint] = []
+
+    /// One signal per whole Mac reading, also while no window is open. The menu bar title uses it.
+    let systemUpdates = PassthroughSubject<Void, Never>()
 
     /// True when the numbers are synthetic (`-demo YES`).
     let isDemo: Bool
@@ -48,6 +57,19 @@ final class LivePowerModel: ObservableObject {
     private var pointCount = 0
     private var matcher = ChipMatcher()
     private var activeArrivalDelay: TimeInterval = 0
+    private var gate = RefreshGate(interval: 1.0)
+    private var windowVisible = true
+    private var popoverShown = false
+
+    /// Stop reading the chip detail while nobody looks. That also ends the root powermetrics.
+    /// Measured: the readings and powermetrics cost about 6 to 7% of a core together.
+    var pausesWhenHidden = true {
+        didSet { applyVisibility() }
+    }
+    private var chipsWanted = false
+    private var pausedForHiding = false
+    /// The password dialog cannot be answered again by itself, so that one is never paused.
+    private var usingPasswordFallback = false
 
     // Energy. Whole Mac when the battery controller works, else CPU + GPU + ANE.
     private var systemMillijoules = 0.0
@@ -105,6 +127,62 @@ final class LivePowerModel: ObservableObject {
         case "charging": return .charging
         case "plugged": return .pluggedIn
         default: return .battery
+        }
+    }
+
+    // MARK: - Who is looking
+
+    /// The main window is on screen or not. Nothing is redrawn while it is not.
+    func setWindowVisible(_ visible: Bool) {
+        windowVisible = visible
+        applyVisibility()
+        guard visible else { return }
+        requestRefresh(force: true)
+    }
+
+    /// The small window of the menu bar item is open or not.
+    func setPopoverShown(_ shown: Bool) {
+        popoverShown = shown
+        applyVisibility()
+        guard shown else { return }
+        requestRefresh(force: true)
+    }
+
+    /// Stops the chip detail when nobody looks, and starts it again when somebody does.
+    private func applyVisibility() {
+        guard chipsWanted, !usingPasswordFallback else { return }
+        guard pausesWhenHidden, !(windowVisible || popoverShown) else {
+            resumeChipsIfPaused()
+            return
+        }
+        pauseChips()
+    }
+
+    private func pauseChips() {
+        guard task != nil else { return }
+        task?.cancel()
+        task = nil
+        pausedForHiding = true
+        latest = nil
+        breakdown = nil
+        matcher = ChipMatcher()
+        status = .stopped
+    }
+
+    private func resumeChipsIfPaused() {
+        guard pausedForHiding else { return }
+        pausedForHiding = false
+        startChips()
+    }
+
+    /// Tells the views that the numbers changed. At most once a second, and only if someone looks.
+    private func requestRefresh(force: Bool = false) {
+        guard windowVisible || popoverShown else { return }
+        guard let wait = gate.request(at: Date(), force: force) else { return }
+        Task {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait), tolerance: .milliseconds(200)) }
+            gate.didRefresh(at: Date())
+            objectWillChange.send()
         }
     }
 
@@ -170,6 +248,8 @@ final class LivePowerModel: ObservableObject {
             .battery: snapshot.batteryMilliwatts / 1000,
         ])
         pairWithChips(snapshot)
+        systemUpdates.send()
+        requestRefresh()
     }
 
     /// Whole Mac minus chips only makes sense for the same second. The snapshot
@@ -187,6 +267,8 @@ final class LivePowerModel: ObservableObject {
     /// Reads the chip detail without asking for a password. Starts with the app.
     func startChips() {
         guard task == nil else { return }
+        chipsWanted = true
+        usingPasswordFallback = false
         status = .starting
         task = Task { await consume(sources) }
     }
@@ -194,17 +276,22 @@ final class LivePowerModel: ObservableObject {
     /// Fallback: powermetrics through the macOS password dialog, for this session.
     func startChipsWithPassword() {
         guard task == nil, !fallbackSources.isEmpty else { return }
+        chipsWanted = true
+        usingPasswordFallback = true
         status = .waitingForPassword
         task = Task { await consume(fallbackSources) }
     }
 
     func stop() {
+        chipsWanted = false
+        pausedForHiding = false
         task?.cancel()
         task = nil
         latest = nil
         breakdown = nil
         matcher = ChipMatcher()
         status = .stopped
+        requestRefresh(force: true)
     }
 
     /// Tries the sources one after the other. When one fails (no setup, counters
@@ -217,6 +304,7 @@ final class LivePowerModel: ObservableObject {
                 for try await sample in chipSource.samples() {
                     receive(sample)
                 }
+                guard !Task.isCancelled else { return }
                 finish(with: .stopped)
                 return
             } catch {
@@ -256,6 +344,7 @@ final class LivePowerModel: ObservableObject {
         // The line is drawn where the second really was, not when the sample arrived.
         let middle = matcher.add(sample, arrivedAt: Date(), arrivalDelay: activeArrivalDelay)
         appendPoint(time: middle, values: chipValues(sample))
+        requestRefresh()
 
         // With a whole Mac reading, the rest is worked out when that reading comes
         // (see pairWithChips). Without one there is nothing to pair with.

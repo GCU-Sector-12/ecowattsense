@@ -12,8 +12,9 @@ import Foundation
 /// jump is not a second of power, so the window with the jump is thrown away.
 /// A window in which the CPU counter did not move at all is thrown away too.
 public struct EnergySampler {
-    /// A new sample every time this much time has passed.
-    public static let window: TimeInterval = 1.0
+    /// A new sample every time this much time has passed. 0.9 s, so that readings every
+    /// 0.5 s give windows of 1.0 s, not of 1.5 s because a reading came a few ms early.
+    public static let window: TimeInterval = 0.9
     /// A longer gap than this (the Mac slept) is not averaged into one sample.
     public static let longestGap: TimeInterval = 5
     /// A running counter changes about every 0.4 s. A change after a longer quiet

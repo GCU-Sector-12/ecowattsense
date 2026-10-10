@@ -113,6 +113,14 @@ final class MainWindowRegistry: NSObject {
         let button = window.standardWindowButton(.closeButton)
         button?.target = self
         button?.action = #selector(closeButtonClicked)
+
+        // Fully covered by other windows counts as not looking too.
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+        ) { [weak window] _ in
+            guard let window else { return }
+            MainActor.assumeIsolated { AppState.model.setWindowVisible(window.occlusionState.contains(.visible)) }
+        }
     }
 
     @objc private func closeButtonClicked() {
@@ -131,6 +139,7 @@ final class MainWindowRegistry: NSObject {
 
     func hide() {
         window?.orderOut(nil)
+        AppState.model.setWindowVisible(false)
         // With the Dock icon hidden too, only the menu bar item is left.
         guard AppSettings.hidesDockIcon() else { return }
         NSApp.setActivationPolicy(.accessory)
@@ -141,6 +150,7 @@ final class MainWindowRegistry: NSObject {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        AppState.model.setWindowVisible(true)
     }
 }
 

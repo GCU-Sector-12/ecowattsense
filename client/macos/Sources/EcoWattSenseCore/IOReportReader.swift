@@ -66,6 +66,11 @@ extension EnergyCounters {
         guard hasCPU else { return nil }
     }
 
+    /// Does `EnergyCounters` use a channel of this name?
+    static func isWanted(_ name: String) -> Bool {
+        part(of: name) != nil
+    }
+
     private static func part(of name: String) -> WritableKeyPath<EnergyCounters, Double>? {
         switch name {
         case "CPU Energy": return \.cpu
@@ -120,9 +125,12 @@ public final class IOReportReader: @unchecked Sendable {
         channelUnit = try Self.load(library, "IOReportChannelGetUnitLabel")
         channelValue = try Self.load(library, "IOReportSimpleGetIntegerValue")
 
-        guard let channels = copyChannels("Energy Model" as CFString, nil, 0, 0, 0)?.takeRetainedValue() else {
+        guard let allChannels = copyChannels("Energy Model" as CFString, nil, 0, 0, 0)?.takeRetainedValue() else {
             throw IOReportError.noEnergyChannels
         }
+        // Only the channels we add up. Measured: this alone saves about a fifth of the cost of
+        // a reading. The rest is a fixed cost per call (about 5 ms), so readings are also rare.
+        let channels = Self.onlyWantedChannels(in: allChannels, name: channelName)
         var subscribedChannels: Unmanaged<CFMutableDictionary>?
         guard let subscription = createSubscription(nil, channels, &subscribedChannels, 0, nil) else {
             throw IOReportError.noEnergyChannels
@@ -141,6 +149,20 @@ public final class IOReportReader: @unchecked Sendable {
         guard let sample = createSamples(subscription, subscribed, nil)?.takeRetainedValue() else { return nil }
         let items = (sample as NSDictionary)["IOReportChannels"] as? [NSDictionary] ?? []
         return EnergyCounters(channels: items.compactMap(channel))
+    }
+
+    /// A copy of the channel list with just the channels that `EnergyCounters` uses.
+    private static func onlyWantedChannels(in all: CFMutableDictionary, name: ChannelText) -> CFMutableDictionary {
+        let copy = NSMutableDictionary(dictionary: all as NSDictionary)
+        let items = copy["IOReportChannels"] as? [NSDictionary] ?? []
+        let wanted = items.filter { item in
+            let channelName = name(item as CFDictionary)?.takeUnretainedValue() as String? ?? ""
+            return EnergyCounters.isWanted(channelName)
+        }
+        // Nothing found: keep them all, so a Mac with other names still works.
+        guard !wanted.isEmpty else { return all }
+        copy["IOReportChannels"] = wanted
+        return copy as CFMutableDictionary
     }
 
     private func channel(_ item: NSDictionary) -> EnergyChannel? {

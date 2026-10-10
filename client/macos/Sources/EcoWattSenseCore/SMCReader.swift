@@ -34,6 +34,9 @@ public final class SMCReader: @unchecked Sendable {
 
     private var connection: io_connect_t = 0
     private let lock = NSLock()
+    /// Size and type of the keys we already asked about. They never change, so a key is
+    /// described once and then read with one call instead of two.
+    private var described: [String: (size: Int, type: String)] = [:]
 
     public init() throws {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
@@ -75,13 +78,20 @@ public final class SMCReader: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
+        guard let info = info(of: key) else { return nil }
+        guard let output = call(key: key, command: Layout.readKey, dataSize: UInt32(info.size)) else { return nil }
+        return Value(type: info.type, bytes: Array(output[Layout.value..<(Layout.value + info.size)]))
+    }
+
+    /// The size and type of a key. Asks the SMC the first time only.
+    private func info(of key: String) -> (size: Int, type: String)? {
+        if let known = described[key] { return known }
         guard let description = call(key: key, command: Layout.describeKey, dataSize: 0) else { return nil }
         let size = Int(load32(description, at: Layout.dataSize))
-        let type = text(load32(description, at: Layout.dataType))
         guard size > 0, size <= 32 else { return nil }
-
-        guard let output = call(key: key, command: Layout.readKey, dataSize: UInt32(size)) else { return nil }
-        return Value(type: type, bytes: Array(output[Layout.value..<(Layout.value + size)]))
+        let found = (size: size, type: text(load32(description, at: Layout.dataType)))
+        described[key] = found
+        return found
     }
 
     private func call(key: String, command: UInt8, dataSize: UInt32) -> [UInt8]? {
