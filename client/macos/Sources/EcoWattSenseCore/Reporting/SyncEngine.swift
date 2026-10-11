@@ -161,6 +161,8 @@ public actor SyncEngine {
         }
         let timer = Task { [weak self] in
             try? await Task.sleep(for: delay)
+            // A stopped timer ends its sleep at once. It must not wake the engine in the middle of a round.
+            guard !Task.isCancelled else { return }
             await self?.wakeNow()
         }
         await withTaskCancellationHandler {

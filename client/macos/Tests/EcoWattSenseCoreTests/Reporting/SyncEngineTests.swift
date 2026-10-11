@@ -433,6 +433,23 @@ private func command(_ id: Int, _ type: String, _ params: [String: JSONValue] = 
     task.cancel()
 }
 
+@Test func aWakeCallStartsOneRoundAndNoSecondRoundFollowsIt() async {
+    let run = await setup()
+    let task = Task { await run.engine.run() }
+    #expect(await eventually { await run.engine.currentState.status == .connected })
+    await run.store.append(makeReport(1))
+
+    run.engine.wake()
+
+    #expect(await eventually { await run.store.counts().sent == 1 })
+    // The wake stops the timer of the wait. The stopped timer must not wake the engine once more.
+    try? await Task.sleep(for: .milliseconds(300))
+    task.cancel()
+    await task.value
+    // One ping of the first round and one of the round the wake started.
+    #expect(run.api.pings.count == 2)
+}
+
 @Test func cancellingStopsTheLoopAtOnce() async {
     let run = await setup()
     let task = Task { await run.engine.run() }
