@@ -16,3 +16,9 @@ Things the tests rely on:
 - Sample 3 has `processor.gpu_energy = 0` but `gpu.gpu_energy = 98`. The parser must read GPU energy from `gpu`.
 - `combined_power` does not always include the GPU, so the parser ignores it.
 - Energy values are in millijoules, `elapsed_ns` is in nanoseconds.
+
+## contract/
+
+The JSON files in `contract/` are the examples of the API contract, copied from `contract/examples` of the
+API example project (outside the repository). `ContractTests` reads them, so a change of the contract on the
+server side shows up in the tests. Copy them again when the contract changes.

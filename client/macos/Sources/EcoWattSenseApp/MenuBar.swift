@@ -1,4 +1,5 @@
 import AppKit
+import os
 import EcoWattSenseCore
 import SwiftUI
 
@@ -10,6 +11,7 @@ struct MenuBarContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            DeviceNameLabel(style: .line)
             readings
             Divider()
             actions
@@ -138,6 +140,7 @@ final class MainWindowRegistry: NSObject {
     }
 
     func hide() {
+        Logger(subsystem: "uk.co.ecowattsense", category: "window").info("hide, window known: \(self.window != nil)")
         window?.orderOut(nil)
         AppState.model.setWindowVisible(false)
         // With the Dock icon hidden too, only the menu bar item is left.

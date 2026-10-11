@@ -13,6 +13,11 @@ enum Format {
         return String(format: "£%.2f", pence / 100)
     }
 
+    /// 25.0 -> "25", 0.2 -> "0.2", 0.207 -> "0.207": no zeros at the end.
+    static func number(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...3)))
+    }
+
     /// 192 -> "3 h 12 min", 45 -> "45 min"
     static func duration(minutes: Int) -> String {
         guard minutes >= 60 else { return "\(minutes) min" }

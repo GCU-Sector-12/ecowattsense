@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import EcoWattSenseApp
 
@@ -22,4 +23,17 @@ import Testing
 @Test func anUnknownSavedPageMeansGeneral() {
     #expect(SettingsPage(stored: "") == .general)
     #expect(SettingsPage(stored: "removed-page") == .general)
+}
+
+@Test func theServerPageComesBeforeAbout() {
+    let pages = SettingsPage.allCases
+    #expect(pages.firstIndex(of: .server) == pages.firstIndex(of: .about)! - 1)
+    #expect(SettingsPage.server.title == "Server")
+}
+
+@Test func theWindowOpensOnTheSavedPage() {
+    let defaults = UserDefaults.standard
+    defaults.set(SettingsPage.chart.rawValue, forKey: SettingsPage.defaultsKey)
+    defer { defaults.removeObject(forKey: SettingsPage.defaultsKey) }
+    #expect(SettingsPage.atLaunch == .chart)
 }

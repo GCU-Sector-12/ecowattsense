@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import os
 import SwiftUI
 
 /// With the menu bar item on, the red button hides the window and the app keeps measuring
@@ -18,14 +19,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.settings.$pauseWhenHidden
             .sink { AppState.model.pausesWhenHidden = $0 }
             .store(in: &subscriptions)
+        // Every whole Mac reading also goes to the reports, window open or not.
+        AppState.model.snapshotUpdates
+            .sink { AppState.reporting.feed($0) }
+            .store(in: &subscriptions)
+        AppState.reporting.start()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         !AppSettings.menuBarEnabled()
     }
 
-    /// A click on the Dock icon while the window is hidden.
+    /// A click on the Dock icon while the window is hidden. A second copy that is started also comes here:
+    /// it asks this copy to show itself and ends (see `SingleInstance`).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Logger(subsystem: "uk.co.ecowattsense", category: "window").info("reopen asked, visible windows: \(flag)")
         guard !flag else { return true }
         MainWindowRegistry.shared.show()
         return false
@@ -42,9 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum AppState {
     static let settings = AppSettings()
     static let model = LivePowerModel.make()
+    static let reporting = ReportingModel(settings: settings, isDemo: model.isDemo)
 }
 
-@main
 struct EcoWattSenseApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let settings = AppState.settings

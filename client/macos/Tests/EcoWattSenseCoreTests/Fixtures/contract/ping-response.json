@@ -1,0 +1,18 @@
+{
+  "settings_version": 8,
+  "registered": true,
+  "commands": [
+    {
+      "id": 42,
+      "type": "report_now",
+      "params": {},
+      "expires_at": "2026-10-11T10:30:00Z"
+    },
+    {
+      "id": 43,
+      "type": "set_interval",
+      "params": { "report_interval_seconds": 60 },
+      "expires_at": "2026-10-11T10:30:00Z"
+    }
+  ]
+}

@@ -21,14 +21,6 @@ final class FakeLoginItem: LoginItem {
     }
 }
 
-/// A throwaway UserDefaults, so tests never touch the real settings.
-private func freshDefaults() -> UserDefaults {
-    let name = "ecowattsense-test-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: name)!
-    defaults.removePersistentDomain(forName: name)
-    return defaults
-}
-
 @MainActor @Test func defaultsFollowMacOsAndUseTheTeamPrice() {
     let settings = AppSettings(defaults: freshDefaults(), loginItem: FakeLoginItem())
     #expect(settings.appearance == .system)
@@ -197,4 +189,38 @@ private struct LoginFailure: LocalizedError {
     // Without the menu bar item there would be no way back, so the Dock icon is not hidden.
     settings.showInMenuBar = false
     #expect(!AppSettings.hidesDockIcon(in: defaults))
+}
+
+// MARK: - Sending reports
+
+@MainActor @Test func nothingIsSentByDefault() {
+    let settings = AppSettings(defaults: freshDefaults(), loginItem: FakeLoginItem())
+
+    #expect(!settings.sendReports)
+    #expect(settings.serverURL == "")
+    #expect(!settings.serverKeySaved)
+}
+
+@MainActor @Test func theServerSettingsAreSavedAndLoadedAgain() {
+    let defaults = freshDefaults()
+    let settings = AppSettings(defaults: defaults, loginItem: FakeLoginItem())
+
+    settings.sendReports = true
+    settings.serverURL = "https://ews.example.com"
+    settings.serverKeySaved = true
+
+    let reloaded = AppSettings(defaults: defaults, loginItem: FakeLoginItem())
+    #expect(reloaded.sendReports)
+    #expect(reloaded.serverURL == "https://ews.example.com")
+    #expect(reloaded.serverKeySaved)
+}
+
+@MainActor @Test func theNameOfThisMacIsEmptyByDefaultAndSaved() {
+    let defaults = freshDefaults()
+    let settings = AppSettings(defaults: defaults, loginItem: FakeLoginItem())
+    #expect(settings.deviceName == "")
+
+    settings.deviceName = "Lab 1 PC 03"
+
+    #expect(AppSettings(defaults: defaults, loginItem: FakeLoginItem()).deviceName == "Lab 1 PC 03")
 }

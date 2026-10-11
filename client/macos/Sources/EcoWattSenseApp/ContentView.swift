@@ -31,8 +31,10 @@ struct HeaderBar: View {
         HStack(spacing: 12) {
             Image(systemName: "leaf.fill").foregroundStyle(Palette.leaf)
             Text("EcoWattSense").font(.system(size: 17, weight: .semibold))
+            DeviceNameLabel(style: .tag)
             Spacer()
             Text(statusText).font(.system(size: 13)).opacity(0.75)
+            ServerStatusIcon()
             HideToMenuBarButton()
             SettingsButton()
         }
@@ -96,6 +98,7 @@ struct StartView: View {
 
 struct LiveView: View {
     @ObservedObject var model: LivePowerModel
+    @ObservedObject private var reporting = AppState.reporting
     @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
@@ -158,7 +161,7 @@ struct LiveView: View {
         return EnergyCost.pence(
             watts: milliwatts / 1000,
             hours: 24,
-            pencePerKilowattHour: settings.pencePerKilowattHour
+            pencePerKilowattHour: reporting.pencePerKilowattHour(local: settings.pencePerKilowattHour)
         )
     }
 }

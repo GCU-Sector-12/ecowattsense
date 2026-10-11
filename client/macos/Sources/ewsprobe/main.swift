@@ -8,6 +8,10 @@ import EcoWattSenseCore
 //   .build/debug/ewsprobe --chip 10             10 s from the chip counters alone. They only move while powermetrics runs
 //   .build/debug/ewsprobe --chip-pump 10        the same, with a passwordless powermetrics next to it (needs the one-time setup)
 //   .build/debug/ewsprobe --chip-dialog 10      the same, with powermetrics started through the password dialog
+//   .build/debug/ewsprobe --activity            idle time, screen lock and CPU load, as the reports see them (no root)
+//   EWS_CLIENT_KEY=... .build/debug/ewsprobe --send 35 --server http://127.0.0.1:8000 [--report-interval 10] [--ping-interval 5] [--files DIR] [--device-name "Lab 1 PC 03"]
+//                                               runs the real reporting for 35 s: SMC readings, reports, buffer, server.
+//                                               The key comes from the environment, never from the command line.
 //   sudo .build/debug/ewsprobe                  runs powermetrics (3 samples, 1 s each)
 //   .build/debug/ewsprobe --file sample.plist   parses a saved powermetrics capture (no root)
 
@@ -104,9 +108,74 @@ func number(after flag: String) -> Double? {
     return Double(args[index + 1])
 }
 
+func text(after flag: String) -> String? {
+    let args = CommandLine.arguments
+    guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
+    return args[index + 1]
+}
+
+/// What a report would say about this Mac right now.
+func activity() {
+    let probe = MacActivityProbe()
+    _ = probe.cpuPercentSinceLastCall()
+    Thread.sleep(forTimeInterval: 1)
+    let cpu = probe.cpuPercentSinceLastCall().map { String(format: "%.1f %%", $0) } ?? "-"
+    let idle = probe.idleSeconds()
+    print("idle time:     \(idle) s  -> state \(StateClassifier.state(idleSeconds: idle, settings: .standard))")
+    print("screen locked: \(probe.screenLocked())")
+    print("CPU load:      \(cpu)  (last second)")
+}
+
+func describe(_ state: SyncState) -> String {
+    let counts = state.counts
+    return "\(state.status.title)  waiting \(counts.unsent)  sent \(counts.sent)  refused \(counts.rejected)  lost \(counts.lostUnsent)"
+}
+
+/// The real thing without the window: SMC readings -> reports -> buffer -> server.
+@MainActor
+func send(seconds: Double) async throws {
+    guard let key = ProcessInfo.processInfo.environment["EWS_CLIENT_KEY"], !key.isEmpty else {
+        throw ProbeError("Set EWS_CLIENT_KEY in the environment.")
+    }
+    guard let address = text(after: "--server"), let url = ServerAddress.parse(address) else {
+        throw ProbeError("Give --server with an address, for example http://127.0.0.1:8000")
+    }
+    let folder = text(after: "--files").map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.temporaryDirectory.appendingPathComponent("ewsprobe-\(UUID().uuidString)", isDirectory: true)
+    print("files in \(folder.path)")
+    let overrides = LocalOverrides(
+        reportIntervalSeconds: number(after: "--report-interval").map(Int.init),
+        pingIntervalSeconds: number(after: "--ping-interval").map(Int.init)
+    )
+    let service = ReportingService(files: ClientFiles(directory: folder), onChange: { print("  \(describe($0))") })
+    try service.start(baseURL: url, key: key, overrides: overrides, deviceName: text(after: "--device-name"))
+    let end = Date().addingTimeInterval(seconds)
+    for try await snapshot in RegistrySystemPowerSource().snapshots() {
+        service.feed(snapshot)
+        if Date() >= end { break }
+    }
+    service.willSleep()  // like closing the lid: the last part becomes a short report
+    try await Task.sleep(for: .seconds(8))
+    service.stop()
+}
+
+struct ProbeError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
 do {
     if let seconds = number(after: "--watch") {
         try await watch(seconds: seconds)
+        exit(0)
+    }
+    if CommandLine.arguments.contains("--activity") {
+        activity()
+        exit(0)
+    }
+    if let seconds = number(after: "--send") {
+        try await send(seconds: seconds)
         exit(0)
     }
     if let seconds = number(after: "--chip") {

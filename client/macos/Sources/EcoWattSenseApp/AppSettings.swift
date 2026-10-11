@@ -42,6 +42,8 @@ final class AppSettings: ObservableObject {
     static let defaultHideDockIcon = false
     /// Stop reading CPU, GPU and memory while nobody looks at the window.
     static let defaultPauseWhenHidden = true
+    /// Off until the user turns it on and gives an address and a key. Nothing leaves the Mac before that.
+    static let defaultSendReports = false
 
     private enum Key {
         static let appearance = "appearance"
@@ -51,6 +53,10 @@ final class AppSettings: ObservableObject {
         static let hideDockIcon = "hideDockIcon"
         static let pauseWhenHidden = "pauseWhenHidden"
         static let pencePerKilowattHour = "pencePerKilowattHour"
+        static let sendReports = "sendReports"
+        static let serverURL = "serverURL"
+        static let serverKeySaved = "serverKeySaved"
+        static let deviceName = "deviceName"
     }
 
     @Published var appearance: AppearanceChoice {
@@ -99,6 +105,26 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(hideDockIcon, forKey: Key.hideDockIcon) }
     }
 
+    /// Send a report to the team server every few minutes.
+    @Published var sendReports: Bool {
+        didSet { defaults.set(sendReports, forKey: Key.sendReports) }
+    }
+
+    @Published var serverURL: String {
+        didSet { defaults.set(serverURL, forKey: Key.serverURL) }
+    }
+
+    /// The name the user gives this Mac. Empty means no name. It is only what the user typed:
+    /// the network name of the Mac is never read.
+    @Published var deviceName: String {
+        didSet { defaults.set(deviceName, forKey: Key.deviceName) }
+    }
+
+    /// Only a note that a key is in the Keychain, so the screen can say so without reading the key.
+    @Published var serverKeySaved: Bool {
+        didSet { defaults.set(serverKeySaved, forKey: Key.serverKeySaved) }
+    }
+
     /// The system decides, not us: this is what the login items of the Mac say.
     @Published private(set) var launchAtLogin: Bool
     @Published private(set) var launchAtLoginMessage: String?
@@ -131,6 +157,10 @@ final class AppSettings: ObservableObject {
         showInMenuBar = Self.menuBarEnabled(in: defaults)
         hideDockIcon = Self.flag(Key.hideDockIcon, in: defaults, default: Self.defaultHideDockIcon)
         pauseWhenHidden = Self.flag(Key.pauseWhenHidden, in: defaults, default: Self.defaultPauseWhenHidden)
+        sendReports = Self.flag(Key.sendReports, in: defaults, default: Self.defaultSendReports)
+        serverURL = defaults.string(forKey: Key.serverURL) ?? ""
+        deviceName = defaults.string(forKey: Key.deviceName) ?? ""
+        serverKeySaved = Self.flag(Key.serverKeySaved, in: defaults, default: false)
         appearance = AppearanceChoice(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
 
         let minutes = defaults.integer(forKey: Key.chartMinutes)

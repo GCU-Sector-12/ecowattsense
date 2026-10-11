@@ -1,0 +1,7 @@
+{
+  "results": [
+    { "index": 0, "status": "created", "error": null },
+    { "index": 1, "status": "duplicate", "error": null },
+    { "index": 2, "status": "rejected", "error": "state: Input should be 0, 1 or 2" }
+  ]
+}

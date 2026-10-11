@@ -1,0 +1,25 @@
+[
+  {
+    "device_id": "5f0c1e7a-3b9d-4c1e-8a52-0d6e4f7b9a11",
+    "timestamp": "2026-10-10T14:05:00Z",
+    "interval_seconds": 300,
+    "state": 2,
+    "idle_seconds": 4,
+    "cpu_percent": 12.5,
+    "screen_locked": false,
+    "os": "windows",
+    "device_type": "laptop",
+    "energy_uj": 5400000000
+  },
+  {
+    "device_id": "5f0c1e7a-3b9d-4c1e-8a52-0d6e4f7b9a11",
+    "timestamp": "2026-10-10T14:10:00Z",
+    "interval_seconds": 300,
+    "state": 1,
+    "idle_seconds": 610,
+    "cpu_percent": 2.1,
+    "screen_locked": false,
+    "os": "windows",
+    "device_type": "laptop"
+  }
+]

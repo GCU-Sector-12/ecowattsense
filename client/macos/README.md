@@ -69,6 +69,13 @@ Not by themselves. We measured it, and the app corrects for it.
 
 ## Menu bar, Dock and start at login
 
+- **Only one copy runs.** A second start does not open a second program: it asks the running copy to show its
+  window (like a click on the icon in the Dock) and ends at once. The rule is "one copy for each folder of
+  files", kept with a lock on `instance.lock` in the folder (`InstanceLock`). The system gives the lock back
+  by itself when the app quits or crashes, so there is no old lock to clean up. Two copies started at the
+  same moment cannot both pass. A copy with its own folder (`-filesFolder`, `Scripts/first-launch-test.sh`)
+  is another program on purpose, so the first start can be tried next to the real app.
+
 - **Menu bar:** the power of the whole Mac sits in the menu bar (leaf icon and watts). Click it for
   a small window with the readings, "Open EcoWattSense", "Settings…" and "Quit".
   A MacBook with a notch hides menu bar items that do not fit. If your menu bar is full, the new
@@ -96,9 +103,9 @@ app as a share of one core, with `top -pid <pid> -stats pid,cpu,idlew` (4 s apar
 
 | | before | after |
 |---|---|---|
-| Window visible | 8 to 9% | **3.2%** |
-| Window hidden, menu bar only | 8 to 9% | **0.4%** |
-| Wakeups per second (hidden) | 5 | **2.4** |
+| Window visible | 9 to 11% | **3.2%** |
+| Window hidden, menu bar only | 8 to 10% (measured after the first change) | **0.4%** |
+| Wakeups per second | 5 (visible) | **2.4** (hidden) |
 | powermetrics next to it (root, the pump) | 2.5% | **0% while hidden**, 1.9% while visible |
 
 What was found, by profiling with `sample`, per thread CPU (`ps -M`) and small benchmarks:
@@ -158,13 +165,131 @@ Demo data is synthetic and the window says so. It is not a measurement.
 open -n .build/EcoWattSense.app --args -demo YES                      # synthetic data, on battery
 open -n .build/EcoWattSense.app --args -demo YES -demoPower charging  # or: plugged
 open -n .build/EcoWattSense.app --args -demo YES -appearance dark     # force a theme
-open -n .build/EcoWattSense.app --args -demo YES -showSettings YES -settingsPage chart   # open Settings on a page (general, appearance, chart, electricity, about)
+open -n .build/EcoWattSense.app --args -demo YES -showSettings YES -settingsPage chart   # open Settings on a page (general, appearance, chart, electricity, server, about)
 open -n .build/EcoWattSense.app --args -closeWindowAfter 4 -reopenAfter 3   # try hide and show
 open -n .build/EcoWattSense.app --args -showInMenuBar NO -hideDockIcon YES  # settings from the command line
 open -n .build/EcoWattSense.app --args -demo YES -chartSeries wholeMac,wall,cpu,rest   # pick chart lines
 
 .build/debug/ewsprobe --system      # print the whole Mac reading in the terminal (no root)
 ```
+
+## Sending reports to the server (off by default)
+
+The app can send a report every few minutes to the team server. Nothing is sent until you turn it on:
+Settings > Server, switch on "Send reports to the server", enter the address and paste the key.
+The key goes to the macOS Keychain, not to the settings.
+
+**What a report holds, and nothing else:** a random ID of this Mac (made at the first start), the time,
+the seconds the report covers, the state (active, idle, unused), seconds since the last key or mouse
+move, CPU load, whether the screen is locked, `macos` and `laptop`, and three energies in microjoules:
+
+| Field | Meaning |
+|---|---|
+| `energy_uj` | what the Mac took from the grid (the wall socket): its own work, the charging and the adapter loss. **0 on the battery.** This is the number that is billed (estimate) |
+| `battery_energy_uj` | what went into the battery (above 0, charging) or came out of it (below 0, on battery) (measured) |
+| `device_energy_uj` | what the Mac used for its own work, from the grid or the battery. For analysis, not billed (measured) |
+
+**The rule: we count what comes from the wall socket.** A Mac on its battery takes nothing from the grid, so
+its energy is 0. The battery is only a buffer. What it gave is paid when it is charged again, and that
+charging is in `energy_uj` then. If we counted the work on the battery too, the same energy would count
+twice. Charging is a big part of what a plugged in laptop draws: on the real capture of this Mac (96 W
+adapter, battery at 95%) it used 14.5 W, but the socket gave about 45 W. A report with only the work would
+show a third of the draw. Measured live while charging: the Mac used 11 to 13 W, about 60 W went into
+the battery and about 80 W came from the socket.
+
+Roughly, `energy_uj` is `device_energy_uj` plus `battery_energy_uj` plus the adapter loss, while the
+charger is connected. The sums run second by second, so an interval in which the charger was unplugged
+keeps both parts.
+
+**A report is sent on the battery too.** The state (active, idle, unused) and the "no data" check of the
+server depend on reports, and a laptop used on its battery is in use. On the battery `energy_uj` is a plain
+0. It is never left out: the server fills a missing number from its table, which would invent energy.
+A laptop that is charged at home shows its energy at home. Telling the site from home is left for the
+evaluation (YouTrack EWS-14).
+
+Never sent: your name, the name of this Mac, its network address,
+window titles, files, or anything you type. The format is the contract of the API example
+(`report.schema.json`). The tests read its examples from `Tests/EcoWattSenseCoreTests/Fixtures/contract`.
+
+How it works:
+
+- **On connecting** the app pulls the settings from the server: report interval, ping interval, the
+  idle and unused limits, the price and the CO2 factor. Keys it does not know are ignored. The last
+  settings are kept in a file, so the next start works without the server.
+- **The reports** are made from the same whole Mac readings as the chart (SMC), also while the window
+  is hidden. Energy is the sum of power times time. When the report interval has passed, the interval
+  ends and a report is written to the file `reports.json`. The state comes from the idle seconds and the
+  limits of the server (default: idle after 10 minutes, unused after 60 minutes).
+- **A report is marked as sent** only when the answer of the server says it has it. A web page, an error or
+  a half answer is not a "sent".
+- **The file is a circular buffer of the last 7 days.** When it is full, or a report is older than 7 days,
+  the oldest go first, also when they were not sent. Settings > Server counts them ("Lost").
+- **Sleep.** When the Mac goes to sleep, the interval so far becomes a short report with its real length
+  (`interval_seconds` is the time the report covers, not the setting). The first reading after waking
+  starts a new interval. The night is not in any report, so the dashboard shows "No data" for it.
+- **The name of this Mac.** Settings > Server > This Mac. The name is what you type there, for the
+  dashboard (for example "Lab 1 PC 03"). It is empty by default, and the app never reads the network name
+  of the Mac. It goes to the server (`PUT /api/devices/{id}`) when the Mac first connects, and again each time
+  you press Save, also when the name did not change (that also registers the Mac again if the server lost it).
+  An empty name removes the name. If the server is away, it is sent when it is back. If the server lost its data
+  (the answer to the ping says `registered: false`), the name is sent again by itself. If the server refuses a
+  name, the screen says so, and the reports go on.
+- **Where the name shows.** The name is a small tag in the header of the window, next to the title, and a line
+  at the top of the menu bar window. Nothing is shown when there is no name.
+- **Price and CO2.** While sending is on, the price of the server is used for the cost per day. The price in
+  Settings > Electricity is used when sending is off, or when no server ever gave one.
+- **Ping and commands.** Every ping interval (default 60 s) the app asks the server if there is
+  anything to do. The commands are `set_interval`, `report_now`, `flush_buffer`, `clear_buffer`
+  (empties the whole buffer) and `pull_settings`. Each is answered in the next ping, and a command that
+  comes twice runs once. A command the app does not know is answered "unsupported".
+
+What happens when something is wrong (the status is in Settings > Server and as a small cloud in the header):
+
+| Situation | Status | What the app does |
+|---|---|---|
+| Wi-Fi off or not connected | No network | Does not try. Tries when the network is back. |
+| Login page of a public Wi-Fi (status 200 with a web page), or another service | Network blocked | Nothing is marked as sent. Tries later. |
+| DNS, timeout, refused, 5xx, tunnel down (530) | Server unreachable | Tries again after 10 s, then 20, 40 ... up to 5 min. |
+| Certificate problem | Secure connection failed | Same, and the check is never skipped. |
+| 503 from the server | Maintenance | Waits for `Retry-After` (5 s to 5 min). |
+| 401 | Wrong key | Tries again every 5 min. A new key or address starts it at once. |
+| 422 | Data refused | Tries again every 5 min. |
+| Report refused by the server | (in the count "refused") | Marked, never sent again. |
+
+A server on this Mac (`localhost`, `127.0.0.1`) is used even when the Mac has no network. `http://` is only
+accepted for this Mac and the local network, so the key never travels in the open over the internet.
+
+Files: `~/Library/Application Support/EcoWattSense/` has `device.json` (the ID, kept even if the settings
+are reset), `reports.json`, `server-settings.json` and `registration.json` (what the server confirmed about this Mac). The key is in the Keychain (service
+`uk.co.ecowattsense.mac`, account `server-key`). After a new build, macOS may ask once if the new
+version may use the key, because the app is signed ad hoc. Choose "Always Allow".
+
+Trying it against the API example (the project outside the repository):
+
+```bash
+# the key is read from the environment, not from the command line, so it does not show in `ps`
+EWS_CLIENT_KEY=... .build/EcoWattSense.app/Contents/MacOS/EcoWattSense \
+  -sendReports YES -serverURL http://127.0.0.1:8000 -reportInterval 10 -pingInterval 5
+# the same without a window, with the real readings. Files go to a new temporary folder.
+EWS_CLIENT_KEY=... .build/debug/ewsprobe --send 35 --server http://127.0.0.1:8000 --report-interval 10 --ping-interval 5
+.build/debug/ewsprobe --activity    # idle time, screen lock and CPU load, as the reports see them
+```
+
+**The first start, tried safely.** `Scripts/first-launch-test.sh` runs a COPY of the app that has its own bundle
+identifier and an empty folder of files. So it has empty settings, a new ID of the computer, no buffer and nothing
+registered, as on a Mac that never ran the app. Your own settings, files and Keychain item are not touched.
+Quit the copy and the script removes what it made.
+
+```bash
+EWS_CLIENT_KEY=... Scripts/first-launch-test.sh                       # server on this Mac, interval from the server
+EWS_SERVER=https://ews.example.com EWS_REPORT_INTERVAL=5 EWS_CLIENT_KEY=... Scripts/first-launch-test.sh
+```
+
+`-filesFolder DIR` (what the script uses) keeps the files of the client in DIR. Together with a server that has
+`report_interval_seconds` 5 (`PUT /_dev/settings` of the API example), reports come every 5 seconds.
+
+`-reportInterval` and `-pingInterval` are for testing only. They win over the server and over commands, and
+they are never saved. The demo mode (`-demo YES`) never sends: its numbers are made up.
 
 ## Notes
 

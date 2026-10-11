@@ -4,19 +4,26 @@ import SwiftUI
 /// The Settings window (menu EcoWattSense > Settings, or Command-comma).
 /// Built like System Settings: a sidebar with the pages, and grouped settings on the right.
 struct SettingsView: View {
-    @AppStorage("settingsPage") private var storedPage = SettingsPage.general.rawValue
+    // Not `@AppStorage`: a launch flag (`-settingsPage server`) stands in front of the saved value
+    // for every read, so the page could never be changed. The page is read once, and saved on a click.
+    @State private var page = SettingsPage.atLaunch
 
-    private var page: Binding<SettingsPage?> {
+    private var selection: Binding<SettingsPage?> {
         Binding(
-            get: { SettingsPage(stored: storedPage) },
-            set: { storedPage = ($0 ?? .general).rawValue }
+            get: { page },
+            set: { choose($0 ?? page) }
         )
+    }
+
+    private func choose(_ chosen: SettingsPage) {
+        page = chosen
+        UserDefaults.standard.set(chosen.rawValue, forKey: SettingsPage.defaultsKey)
     }
 
     var body: some View {
         HStack(spacing: 0) {
-            List(SettingsPage.allCases, selection: page) { page in
-                SidebarRow(page: page)
+            List(SettingsPage.allCases, selection: selection) { row in
+                SidebarRow(page: row)
             }
             .listStyle(.sidebar)
             .frame(width: 200)
@@ -27,15 +34,16 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: 700, height: 500)
-        .background(WindowTitle(SettingsPage(stored: storedPage).title))
+        .background(WindowTitle(page.title))
     }
 
     @ViewBuilder private var detail: some View {
-        switch SettingsPage(stored: storedPage) {
+        switch page {
         case .general: GeneralSettings()
         case .appearance: AppearanceSettings()
         case .chart: ChartSettings()
         case .electricity: ElectricitySettings()
+        case .server: ReportingSettings()
         case .about: AboutSettings()
         }
     }
@@ -72,6 +80,8 @@ struct Footnote: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
+            // A tall form (the Server page) gave the footer one line only. This lets it grow.
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -197,6 +207,7 @@ struct ChartSettings: View {
 
 struct ElectricitySettings: View {
     @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var reporting = AppState.reporting
 
     var body: some View {
         Form {
@@ -211,10 +222,22 @@ struct ElectricitySettings: View {
                     }
                 }
             } footer: {
-                Footnote("Used for the cost per day. 25 p is a placeholder until the team chooses the first tariff.")
+                Footnote("Used for the cost per day when there is no price from the server. 25 p is a placeholder until the team chooses the first tariff.")
             }
+            serverPrice
         }
         .formStyle(.grouped)
+    }
+
+    /// The server's price wins while sending is set up, and the Mac remembers the last one it was given.
+    @ViewBuilder private var serverPrice: some View {
+        if reporting.usesServerPrice {
+            Section {
+                LabeledContent("Price from the server", value: "\(Format.number(reporting.state.settings.pencePerKilowattHour)) p per kWh")
+            } footer: {
+                Footnote("This price is used for the cost per day while sending reports is on. The price above is used when it is off.")
+            }
+        }
     }
 }
 

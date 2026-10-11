@@ -43,6 +43,9 @@ final class LivePowerModel: ObservableObject {
     /// One signal per whole Mac reading, also while no window is open. The menu bar title uses it.
     let systemUpdates = PassthroughSubject<Void, Never>()
 
+    /// The readings themselves, for whoever builds reports from them.
+    let snapshotUpdates = PassthroughSubject<SystemPowerSnapshot, Never>()
+
     /// True when the numbers are synthetic (`-demo YES`).
     let isDemo: Bool
 
@@ -249,6 +252,7 @@ final class LivePowerModel: ObservableObject {
         ])
         pairWithChips(snapshot)
         systemUpdates.send()
+        snapshotUpdates.send(snapshot)
         requestRefresh()
     }
 
