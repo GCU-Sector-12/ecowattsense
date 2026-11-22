@@ -100,6 +100,14 @@ public final class ReportingService {
         Task { await engine.nameSaved() }
     }
 
+    /// The user asks to send the waiting reports at once ("Send now" button). At most one try in 30
+    /// seconds. Does nothing, and says so, when the service is not running. The number of waiting
+    /// reports is in `SyncState.waitingReports`, given to `onChange`.
+    public func sendNow() async -> SendNowResult {
+        guard let engine else { return .notRunning }
+        return await engine.sendNow()
+    }
+
     /// One whole Mac reading from the app's live source.
     public func feed(_ snapshot: SystemPowerSnapshot) {
         recorder?.send(.reading(snapshot))
