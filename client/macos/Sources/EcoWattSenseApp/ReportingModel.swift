@@ -44,6 +44,7 @@ final class ReportingModel: ObservableObject {
     private let environment: [String: String]
     private let overrides: LocalOverrides
     private let isDemo: Bool
+    private let files: ClientFiles
     private let makeSender: (@escaping @Sendable (SyncState) -> Void) -> ReportSending
     private let tester: (URL, String) async -> Result<ServerSettings, ServerError>
     private var sender: ReportSending?
@@ -55,6 +56,7 @@ final class ReportingModel: ObservableObject {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         overrides: LocalOverrides = ReportingModel.launchOverrides(),
         isDemo: Bool = false,
+        files: ClientFiles = ReportingModel.launchFiles(),
         makeSender: @escaping (@escaping @Sendable (SyncState) -> Void) -> ReportSending = {
             ReportingService(files: ReportingModel.launchFiles(), onChange: $0)
         },
@@ -65,6 +67,7 @@ final class ReportingModel: ObservableObject {
         self.environment = environment
         self.overrides = overrides
         self.isDemo = isDemo
+        self.files = files
         self.makeSender = makeSender
         self.tester = tester
     }
@@ -236,7 +239,7 @@ final class ReportingModel: ObservableObject {
         enabled ? state.settings : fileSettings
     }
 
-    private lazy var fileSettings: ServerSettings = Self.launchFiles().loadServerSettings() ?? .standard
+    private lazy var fileSettings: ServerSettings = files.loadServerSettings() ?? .standard
 
     // MARK: - From the live source
 

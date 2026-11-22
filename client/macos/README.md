@@ -67,6 +67,29 @@ Not by themselves. We measured it, and the app corrects for it.
   `Tools/sync-check/run.sh` (asks for the administrator password, about 80 s, prints the best
   shift). Watch the balance live with `.build/debug/ewsprobe --watch 20`.
 
+## The main window
+
+The window has the look of the Windows tray client (same sizes, same colors, same words). Default size 1000 x 700, minimum 900 x 660.
+
+- **Sidebar** (210 wide): "EcoWattSense", "Computer Energy Monitor", the items "This computer" and "Settings", and the slogan at the bottom.
+  "Settings" shows the settings page of the suite. The Settings window of the Mac (menu bar item, ⌘,) is still there.
+- **Page "This computer"**: the title row (name of this Mac, the cloud of the server status, the button "Hide to the menu bar"), six cards in
+  two columns, the heading "Last 24 hours" with the 24 hour chart, and the heading "This Mac in detail" with "Where the power goes",
+  "Power over time" and "Energy since start". The page scrolls when it is taller than the window.
+  - **Monitoring** (green): "Measuring", "Not measuring" or "Demo data", the last measurement, and the donut "Energy by state (24 h)" with the legend.
+  - **Level**: "L1" when the whole Mac is read, "L4" when only parts are, "Unknown" before the first reading.
+  - **Power**: the power of the newest history row (less than 3 minutes old), else the live reading; the energy of today; the source (Mains, Battery).
+  - **Last report** (amber): the time and the result word (ok, network, unauthorised, rejected, server_error), the number of waiting reports,
+    and the button "Send now" (one try in 30 seconds). "Sending is off" while sending is off.
+  - **Device id**: the first 8 characters of the id in `device.json`. **From the wall (estimate)**: as before.
+- **History.** Every whole Mac reading feeds a minute builder. Each finished minute is one row in `<files folder>/history/<yyyy-MM-dd>.csv`
+  (UTC day, the same file form as the Windows client, files older than 2 days are deleted). The open minute is written when the Mac goes to
+  sleep and when the app quits. The demo mode writes nothing. The 24 hour views read the files again when a row was written, and only while the
+  window is visible. A value that cannot be read is shown as "Unknown" or "No data", never as 0.
+- **Local version.** At launch (not in demo mode) the app answers `GET http://127.0.0.1:47613/version` with its version, for the dashboard. A busy port is skipped.
+- **Look at it without a real history.** Use the demo flags below with `-filesFolder <empty folder>`. The demo mode writes no history, so put a
+  history file into `<folder>/history/` first (see the file form in `Sources/EcoWattSenseCore/History/HistoryRowFormat.swift`).
+
 ## Menu bar, Dock and start at login
 
 - **Only one copy runs.** A second start does not open a second program: it asks the running copy to show its
@@ -80,7 +103,7 @@ Not by themselves. We measured it, and the app corrects for it.
   a small window with the readings, "Open EcoWattSense", "Settings…" and "Quit".
   A MacBook with a notch hides menu bar items that do not fit. If your menu bar is full, the new
   item may not show. Drag other items out with ⌘, or quit some menu bar apps.
-- **Hide to the menu bar:** the red button, ⌘W and the arrow button in the header only HIDE the
+- **Hide to the menu bar:** the red button, ⌘W and the button "Hide to the menu bar" on the page only HIDE the
   window. The app keeps measuring. A click on the Dock icon, or "Open EcoWattSense", brings it back.
   Quit from the menu bar item, the Dock icon menu, or ⌘Q. With "Show power in the menu bar" off,
   the red button quits the app, as before.
@@ -144,7 +167,7 @@ top -l 7 -s 4 -pid $(pgrep -f Contents/MacOS/EcoWattSense | head -1) -stats pid,
 sample $(pgrep -f Contents/MacOS/EcoWattSense | head -1) 8 -file profile.txt     # where the time goes
 ```
 
-## Settings (menu EcoWattSense > Settings, ⌘, or the gear button)
+## Settings (menu bar item > Settings…, or ⌘,)
 
 Built like System Settings: a sidebar with General, Appearance, Chart, Electricity and About, and grouped settings on the right.
 
@@ -234,7 +257,7 @@ How it works:
   An empty name removes the name. If the server is away, it is sent when it is back. If the server lost its data
   (the answer to the ping says `registered: false`), the name is sent again by itself. If the server refuses a
   name, the screen says so, and the reports go on.
-- **Where the name shows.** The name is a small tag in the header of the window, next to the title, and a line
+- **Where the name shows.** The name is a small tag at the top right of the page "This computer", next to the title, and a line
   at the top of the menu bar window. Nothing is shown when there is no name.
 - **Price and CO2.** While sending is on, the price of the server is used for the cost per day. The price in
   Settings > Electricity is used when sending is off, or when no server ever gave one.
@@ -243,7 +266,7 @@ How it works:
   (empties the whole buffer) and `pull_settings`. Each is answered in the next ping, and a command that
   comes twice runs once. A command the app does not know is answered "unsupported".
 
-What happens when something is wrong (the status is in Settings > Server and as a small cloud in the header):
+What happens when something is wrong (the status is in Settings > Server and as a small cloud at the top right of the page "This computer"):
 
 | Situation | Status | What the app does |
 |---|---|---|
