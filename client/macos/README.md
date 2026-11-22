@@ -173,6 +173,21 @@ open -n .build/EcoWattSense.app --args -demo YES -chartSeries wholeMac,wall,cpu,
 .build/debug/ewsprobe --system      # print the whole Mac reading in the terminal (no root)
 ```
 
+## Connect and the Settings page of the main window
+
+- **Connect (Settings > Server, under the key row).** The button asks the server for a code instead of
+  typing the key. It shows "Code: ABCD-EFGH", opens `<address>/connect?code=...` in the default browser,
+  and waits while the admin approves this Mac in the dashboard. The key is saved with the same code as the
+  Save button (Keychain), the line says "Connected." and the key is never shown. It uses the name in the
+  "This Mac" field. Cancel, a change of the address, or closing the Settings window ends the wait.
+  A failure shows one line. The logic is `ConnectModel` (tests with a fake client and a fake key store),
+  the talking to the server is `ConnectClient` in Core. Do not press Connect against a real server to test it.
+- **Settings page (`SuiteSettingsPage`).** Read only: the server, this computer and the client version, with
+  "Change..." and "Rename..." that open the Settings window on its Server page
+  (`SettingsWindow.open(.server)`). The texts are in `SuiteSettingsText`. A value the app does not know says
+  "unknown". The key line asks the Keychain if the item exists (never for the key itself).
+- To draw the page into PNG files: `EWS_SNAPSHOT_DIR=/some/folder swift test --filter writeTheSuiteSettingsSnapshots`.
+
 ## Sending reports to the server (off by default)
 
 The app can send a report every few minutes to the team server. Nothing is sent until you turn it on:
