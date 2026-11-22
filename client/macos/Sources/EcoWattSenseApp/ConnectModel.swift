@@ -29,10 +29,21 @@ protocol KeyKeeping {
     func keep(_ key: String) -> Bool
 }
 
+/// Where the name of this Mac is kept. The real one uses the same path as the Save button of the
+/// "This Mac" name row.
+@MainActor
+protocol NameKeeping {
+    /// The name that is stored now (cleaned), or nil when none is.
+    var storedName: String? { get }
+    /// Keeps the name. Returns false when it was not saved.
+    func keep(name: String) -> Bool
+}
+
 /// The fixed texts of Connect that the Core client does not give.
 enum ConnectText {
     static let connected = "Connected."
     static let keyNotSaved = "Approved, but the key could not be saved in the Keychain. Click Connect again."
+    static let connectedNameNotSaved = "Connected. The name was not saved."
     static let cannotStart = "Connect could not start on this Mac."
 
     /// "Code: ABCD-EFGH".
@@ -60,6 +71,7 @@ final class ConnectModel: ObservableObject {
 
     private let makeClient: @MainActor (String) -> ConnectRunning?
     private let keeper: KeyKeeping
+    private let names: NameKeeping
     private let openPage: @MainActor (URL) -> Void
     private let log: @MainActor (String) -> Void
     private var task: Task<Void, Never>?
@@ -69,16 +81,19 @@ final class ConnectModel: ObservableObject {
     /// - Parameters:
     ///   - makeClient: gives the client for the address text, or nil when none can be made.
     ///   - keeper: takes the approved key.
+    ///   - names: takes the name that was sent in the request, after the key.
     ///   - openPage: opens the page address in the default browser. A failure is not an error.
     ///   - log: gets fixed words only, never the key, the code or the address.
     init(
         makeClient: @escaping @MainActor (String) -> ConnectRunning?,
         keeper: KeyKeeping,
+        names: NameKeeping,
         openPage: @escaping @MainActor (URL) -> Void,
         log: @escaping @MainActor (String) -> Void
     ) {
         self.makeClient = makeClient
         self.keeper = keeper
+        self.names = names
         self.openPage = openPage
         self.log = log
     }
@@ -145,7 +160,7 @@ final class ConnectModel: ObservableObject {
 
     private func wait(client: ConnectRunning, name: String?, run id: Int) async {
         let outcome = await client.connect(name: name, onCode: codeHandler(run: id))
-        finish(outcome, run: id)
+        finish(outcome, sentName: name, run: id)
     }
 
     /// The Core client calls this off the main actor, so it hops back to the main actor.
@@ -162,29 +177,40 @@ final class ConnectModel: ObservableObject {
         openPage(shown.pageURL)
     }
 
-    private func finish(_ outcome: ConnectOutcome, run id: Int) {
+    private func finish(_ outcome: ConnectOutcome, sentName: String?, run id: Int) {
         guard id == run, isRunning else { return }
         task = nil
         isRunning = false
         codeLine = nil
         helpLine = nil
-        resultLine = line(for: outcome)
+        resultLine = line(for: outcome, sentName: sentName)
     }
 
-    private func line(for outcome: ConnectOutcome) -> String? {
+    private func line(for outcome: ConnectOutcome, sentName: String?) -> String? {
         switch outcome {
-        case .approved(let key): return keep(key)
+        case .approved(let key): return keep(key, sentName: sentName)
         case .failed, .cancelled: return outcome.line
         }
     }
 
     /// The key goes to the key store and nowhere else. It is not kept here after this call.
-    private func keep(_ key: ConnectKey) -> String {
+    private func keep(_ key: ConnectKey, sentName: String?) -> String {
         guard keeper.keep(key.value) else {
             log("connect_key_not_saved")
             return ConnectText.keyNotSaved
         }
         log("connect_key_saved")
-        return ConnectText.connected
+        return keepName(sentName) ? ConnectText.connected : ConnectText.connectedNameNotSaved
+    }
+
+    /// The name that was sent is saved after the key, only when it is valid and not the stored one.
+    /// An empty name saves nothing and never clears the stored one. A failure does not undo the key.
+    private func keepName(_ sentName: String?) -> Bool {
+        guard let sentName, sentName != names.storedName else { return true }
+        guard names.keep(name: sentName) else {
+            log("connect_name_not_saved")
+            return false
+        }
+        return true
     }
 }

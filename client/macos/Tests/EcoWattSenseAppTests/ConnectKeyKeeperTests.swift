@@ -76,3 +76,16 @@ private func keeper(store: MemoryStore) -> (ReportingKeyKeeper, AppSettings) {
     #expect(KeyPresence(status: errSecNotAvailable) == .unknown)
     #expect(KeyPresence(status: -1) == .unknown)
 }
+
+// MARK: - The name keeper
+
+@MainActor @Test func theNameKeeperSavesLikeTheNameRow() {
+    let store = MemoryStore()
+    let settings = AppSettings(defaults: freshDefaults(), loginItem: FakeLoginItem())
+    let reporting = ReportingModel(settings: settings, secrets: store, environment: [:], overrides: LocalOverrides())
+    let names = ReportingNameKeeper(reporting: reporting, settings: settings)
+    #expect(names.storedName == nil)
+    #expect(names.keep(name: "Lab 1 PC 03"))
+    #expect(settings.deviceName == "Lab 1 PC 03")
+    #expect(names.storedName == "Lab 1 PC 03")
+}

@@ -69,6 +69,24 @@ struct ReportingKeyKeeper: KeyKeeping {
     }
 }
 
+/// Saves the name of Connect with `ReportingModel.saveDeviceName`, the code of the Save button of the
+/// "This Mac" name row (the setting, and the name sent to the server). `saveDeviceName` does not report
+/// a failure, so the keeper reads the setting back.
+@MainActor
+struct ReportingNameKeeper: NameKeeping {
+    let reporting: ReportingModel
+    let settings: AppSettings
+
+    var storedName: String? {
+        DeviceName.clean(settings.deviceName)
+    }
+
+    func keep(name: String) -> Bool {
+        reporting.saveDeviceName(name)
+        return storedName == DeviceName.clean(name)
+    }
+}
+
 /// The Core client behind the `ConnectRunning` door.
 struct CoreConnect: ConnectRunning {
     let client: ConnectClient
@@ -93,6 +111,7 @@ extension ConnectModel {
         return ConnectModel(
             makeClient: { liveClient(address: $0, files: files) },
             keeper: ReportingKeyKeeper(reporting: reporting, secrets: AppKeychain.secrets()),
+            names: ReportingNameKeeper(reporting: reporting, settings: AppState.settings),
             openPage: { _ = NSWorkspace.shared.open($0) },
             log: { writeLog($0) }
         )

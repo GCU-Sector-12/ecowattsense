@@ -54,17 +54,43 @@ private final class FakeConnect: ConnectRunning, @unchecked Sendable {
 
 @MainActor
 private final class FakeKeeper: KeyKeeping {
+    private let notes: Notes
     private(set) var kept: [String] = []
     var works = true
 
+    init(notes: Notes) { self.notes = notes }
+
     func keep(_ key: String) -> Bool {
         kept.append(key)
+        notes.order.append("key")
+        return works
+    }
+}
+
+/// The name store: what is stored now, what was saved, and if a save works.
+@MainActor
+private final class FakeNames: NameKeeping {
+    private let notes: Notes
+    var storedName: String?
+    private(set) var saved: [String] = []
+    var works = true
+
+    init(notes: Notes, stored: String? = nil) {
+        self.notes = notes
+        storedName = stored
+    }
+
+    func keep(name: String) -> Bool {
+        saved.append(name)
+        notes.order.append("name")
         return works
     }
 }
 
 @MainActor
 private final class Notes {
+    /// "key" and "name" in the order they were saved.
+    var order: [String] = []
     var logged: [String] = []
     var opened: [URL] = []
     var addresses: [String] = []
@@ -75,24 +101,27 @@ private struct Rig {
     let model: ConnectModel
     let client: FakeConnect
     let keeper: FakeKeeper
+    let names: FakeNames
     let notes: Notes
 }
 
 @MainActor
-private func rig(shown: ConnectShown? = FakeConnect.sample, canMakeClient: Bool = true) -> Rig {
+private func rig(shown: ConnectShown? = FakeConnect.sample, canMakeClient: Bool = true, storedName: String? = nil) -> Rig {
     let client = FakeConnect(shown: shown)
-    let keeper = FakeKeeper()
     let notes = Notes()
+    let keeper = FakeKeeper(notes: notes)
+    let names = FakeNames(notes: notes, stored: storedName)
     let model = ConnectModel(
         makeClient: { address in
             notes.addresses.append(address)
             return canMakeClient ? client : nil
         },
         keeper: keeper,
+        names: names,
         openPage: { notes.opened.append($0) },
         log: { notes.logged.append($0) }
     )
-    return Rig(model: model, client: client, keeper: keeper, notes: notes)
+    return Rig(model: model, client: client, keeper: keeper, names: names, notes: notes)
 }
 
 /// Lets the tasks of the model run until `condition` holds. No clock: only yields.
@@ -206,6 +235,75 @@ private func startAndWaitForCode(_ run: Rig, name: String = "Lab 1") async {
     #expect(run.model.resultLine == "Approved, but the key could not be saved in the Keychain. Click Connect again.")
     #expect(!String(reflecting: run.model).contains(secretKey))
     #expect(!(run.model.resultLine ?? "").contains(secretKey))
+}
+
+// MARK: - The name
+
+@MainActor @Test func approvedSavesTheKeyFirstAndThenTheNewName() async {
+    let run = rig(storedName: "Old name")
+    await startAndWaitForCode(run, name: "  Lab 1 PC 03 ")
+    run.client.end(with: .approved(ConnectKey(secretKey)))
+    await settle { !run.model.isRunning }
+    #expect(run.notes.order == ["key", "name"])
+    #expect(run.names.saved == ["Lab 1 PC 03"])
+    #expect(run.model.resultLine == "Connected.")
+}
+
+@MainActor @Test func aNameWithNothingStoredYetIsSaved() async {
+    let run = rig(storedName: nil)
+    await startAndWaitForCode(run, name: "Lab 1")
+    run.client.end(with: .approved(ConnectKey(secretKey)))
+    await settle { !run.model.isRunning }
+    #expect(run.names.saved == ["Lab 1"])
+}
+
+@MainActor @Test func theSameNameSavesOnlyTheKey() async {
+    let run = rig(storedName: "Lab 1")
+    await startAndWaitForCode(run, name: " Lab 1 ")
+    run.client.end(with: .approved(ConnectKey(secretKey)))
+    await settle { !run.model.isRunning }
+    #expect(run.notes.order == ["key"])
+    #expect(run.model.resultLine == "Connected.")
+}
+
+@MainActor @Test func anEmptyNameSavesNoNameAndKeepsTheStoredOne() async {
+    let run = rig(storedName: "Lab 1")
+    await startAndWaitForCode(run, name: "   ")
+    run.client.end(with: .approved(ConnectKey(secretKey)))
+    await settle { !run.model.isRunning }
+    #expect(run.notes.order == ["key"])
+    #expect(run.names.saved.isEmpty)
+    #expect(run.names.storedName == "Lab 1")
+}
+
+@MainActor @Test func aFailedNameSaveKeepsTheKeyAndSaysSo() async {
+    let run = rig(storedName: "Old name")
+    run.names.works = false
+    await startAndWaitForCode(run, name: "Lab 1")
+    run.client.end(with: .approved(ConnectKey(secretKey)))
+    await settle { !run.model.isRunning }
+    #expect(run.keeper.kept == [secretKey])
+    #expect(run.model.resultLine == "Connected. The name was not saved.")
+    #expect(run.model.resultLine == ConnectText.connectedNameNotSaved)
+    #expect(run.notes.logged == ["connect_key_saved", "connect_name_not_saved"])
+}
+
+@MainActor @Test func noNameIsSavedWhenTheKeyCouldNotBeSaved() async {
+    let run = rig(storedName: nil)
+    run.keeper.works = false
+    await startAndWaitForCode(run, name: "Lab 1")
+    run.client.end(with: .approved(ConnectKey(secretKey)))
+    await settle { !run.model.isRunning }
+    #expect(run.names.saved.isEmpty)
+    #expect(run.model.resultLine == ConnectText.keyNotSaved)
+}
+
+@MainActor @Test func aFailureOrACancelSavesNoName() async {
+    let run = rig(storedName: nil)
+    await startAndWaitForCode(run, name: "Lab 1")
+    run.client.end(with: .failed(.expired))
+    await settle { !run.model.isRunning }
+    #expect(run.names.saved.isEmpty)
 }
 
 // MARK: - Failures
