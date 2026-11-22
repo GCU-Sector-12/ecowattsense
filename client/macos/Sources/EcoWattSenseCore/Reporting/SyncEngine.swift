@@ -33,6 +33,25 @@ public struct SyncState: Equatable, Sendable {
     public var nameRefused = false
 
     public init() {}
+
+    /// How many reports wait for the server. The window shows this next to the "Send now" button.
+    public var waitingReports: Int { counts.unsent }
+}
+
+/// What happened when the user asked to send the waiting reports at once ("Send now").
+public enum SendNowResult: Equatable, Sendable {
+    /// The try ran and ended well. `waiting` is how many reports still wait (new ones may have come meanwhile).
+    case tried(waiting: Int)
+    /// The try ran and the server could not be reached or refused. The reports stay in the store.
+    case failed(ServerError)
+    /// An earlier try was less than 30 seconds ago. Nothing was done. Try again in this many seconds.
+    case tooSoon(retryInSeconds: Int)
+    /// No report waits. Nothing was done and the 30 seconds do not start.
+    case nothingWaiting
+    /// Reports are being sent right now (by the normal round or by an earlier call). Nothing was done.
+    case alreadySending
+    /// Sending is not started (it is off, or no server address and key are set). Nothing was done.
+    case notRunning
 }
 
 /// Keeps the connection to the server: pulls the settings, sends the reports that wait, pings,
@@ -45,6 +64,8 @@ public actor SyncEngine {
     static let firstBackoff: TimeInterval = 10
     static let longestBackoff: TimeInterval = 300
     static let rememberedCommands = 200
+    /// "Send now" works at most once in this many seconds.
+    public static let sendNowWindow: TimeInterval = 30
 
     private let api: ServerAPI
     private let store: ReportStore
@@ -68,6 +89,10 @@ public actor SyncEngine {
     private var backoff = SyncEngine.firstBackoff
     private var waiter: CheckedContinuation<Void, Never>?
     private var wakePending = false
+    /// True while reports are being sent. It keeps the normal round and "Send now" from sending the same reports twice.
+    private var flushing = false
+    /// When the last "Send now" try started. Read from `now`, so a test can move the clock by hand.
+    private var lastSendNow: Date?
 
     public init(
         api: ServerAPI,
@@ -184,6 +209,55 @@ public actor SyncEngine {
         try await ping()
     }
 
+    // MARK: - Send now
+
+    /// The user asks to send the waiting reports at once. It sends only: no ping, no new report, and
+    /// the normal rhythm of rounds is not touched (no timer is added or moved). At most one try in
+    /// 30 seconds; an earlier call does nothing and says so in its result.
+    /// - Returns: What happened. Only `tried` and `failed` mean that a send was tried.
+    public func sendNow() async -> SendNowResult {
+        guard !flushing else { return .alreadySending }
+        flushing = true
+        defer { flushing = false }
+        guard await store.counts().unsent > 0 else { return .nothingWaiting }
+        if let seconds = secondsUntilSendNowIsAllowed() { return .tooSoon(retryInSeconds: seconds) }
+        lastSendNow = now()
+        return await trySendNow()
+    }
+
+    /// How long "Send now" must still wait, in whole seconds (rounded up), or nil when it may run.
+    /// A clock that went back does not block it.
+    private func secondsUntilSendNowIsAllowed() -> Int? {
+        guard let last = lastSendNow else { return nil }
+        let elapsed = now().timeIntervalSince(last)
+        guard elapsed >= 0, elapsed < Self.sendNowWindow else { return nil }
+        return Int((Self.sendNowWindow - elapsed).rounded(.up))
+    }
+
+    /// Does the send of "Send now". A failure is shown in the status, like a failure of a normal round,
+    /// but the waiting time of the normal rounds is left alone.
+    private func trySendNow() async -> SendNowResult {
+        if case .failure(let error) = await sendWaitingResult() {
+            return sendNowFailed(error as? ServerError ?? .unreachable)
+        }
+        update { $0.status = .connected }
+        return .tried(waiting: await store.counts().unsent)
+    }
+
+    /// Sends what waits and gives the outcome as a value, so the caller needs no `do` block.
+    private func sendWaitingResult() async -> Result<Void, Error> {
+        do {
+            return .success(try await sendWaiting())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func sendNowFailed(_ error: ServerError) -> SendNowResult {
+        update { $0.status = error == .noNetwork ? .noNetwork : .failing(error) }
+        return .failed(error)
+    }
+
     // MARK: - Name
 
     /// The user saved the name: send it again, also when it did not change. This is also how a
@@ -246,9 +320,18 @@ public actor SyncEngine {
         markSuccess()
     }
 
-    /// Sends every report that waits, oldest first, 100 at a time. A report is marked as sent
-    /// only when the server's answer says it has it.
+    /// Sends every report that waits, unless a send is already running (that one goes on until
+    /// nothing waits, so doing nothing here loses nothing).
     private func flush() async throws {
+        guard !flushing else { return }
+        flushing = true
+        defer { flushing = false }
+        try await sendWaiting()
+    }
+
+    /// Sends every report that waits, oldest first, 100 at a time. A report is marked as sent
+    /// only when the server's answer says it has it. Callers set `flushing` first.
+    private func sendWaiting() async throws {
         while true {
             let batch = await store.unsent(limit: Self.batchSize)
             guard !batch.isEmpty else { break }

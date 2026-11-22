@@ -207,3 +207,49 @@ final class Counter: @unchecked Sendable {
         lock.unlock()
     }
 }
+
+/// A clock the test moves by hand, so the tests of "once in 30 seconds" need no waiting.
+final class FakeClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+
+    init(_ start: Date = testNow) { current = start }
+
+    var now: Date {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+
+    func advance(_ seconds: TimeInterval) {
+        lock.lock()
+        current = current.addingTimeInterval(seconds)
+        lock.unlock()
+    }
+}
+
+/// A server whose `send` waits until the test lets it go. It shows what the engine does while a send is running.
+final class BlockingAPI: ServerAPI, @unchecked Sendable {
+    private let inner = FakeAPI()
+    private let gate = AsyncStream<Void>.makeStream()
+    /// How many times `send` was called.
+    let sendCalls = Counter()
+
+    /// Lets one waiting `send` go on.
+    func release() { gate.continuation.yield() }
+
+    func fetchSettings() async throws -> ServerSettings { try await inner.fetchSettings() }
+
+    func registerDevice(_ id: UUID, _ registration: DeviceRegistration) async throws -> DeviceAnswer {
+        return try await inner.registerDevice(id, registration)
+    }
+
+    func send(_ reports: [Report]) async throws -> [ReportResult] {
+        sendCalls.increment()
+        var turn = gate.stream.makeAsyncIterator()
+        _ = await turn.next()
+        return try await inner.send(reports)
+    }
+
+    func ping(_ request: PingRequest) async throws -> PingAnswer { try await inner.ping(request) }
+}
