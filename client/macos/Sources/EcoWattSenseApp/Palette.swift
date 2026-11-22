@@ -24,6 +24,11 @@ enum Palette {
     static let chartFill = Color(light: 0xECF9ED, dark: 0x1A3324)
     static let chartGrid = Color(light: 0xE6E9ED, dark: 0x22302A)
 
+    static let suitePage = Color(light: 0xF5F7FA, dark: 0x0B1210)
+    static let suiteText = Color(light: 0x142B26, dark: 0xE6EEEA)
+    static let suiteMuted = Color(light: 0x728095, dark: 0x8A9A93)
+    static let suiteNote = Color(light: 0x52685D, dark: 0x8A9A93)
+
     static let radius: CGFloat = 12
     static let spacing: CGFloat = 16
 }

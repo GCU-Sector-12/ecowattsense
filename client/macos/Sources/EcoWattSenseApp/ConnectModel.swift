@@ -83,6 +83,11 @@ final class ConnectModel: ObservableObject {
         self.log = log
     }
 
+    /// True when there is a line to show.
+    var hasLines: Bool {
+        codeLine != nil || helpLine != nil || resultLine != nil
+    }
+
     /// The Connect button is on when the address is allowed and no Connect runs.
     func canConnect(address: String) -> Bool {
         !isRunning && ServerAddress.parse(address) != nil
