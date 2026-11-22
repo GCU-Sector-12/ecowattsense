@@ -35,6 +35,19 @@ struct SettingsView: View {
         }
         .frame(width: 700, height: 500)
         .background(WindowTitle(page.title))
+        .background(WindowCloseWatcher(onClose: connectWindowClosed))
+        // The main window asked for a page (SettingsWindow.open): "Change..." and "Rename...".
+        .onReceive(NotificationCenter.default.publisher(for: SettingsWindow.pageRequested)) { handleRequest($0) }
+    }
+
+    private func handleRequest(_ note: Notification) {
+        guard let requested = SettingsWindow.page(from: note) else { return }
+        choose(requested)
+    }
+
+    /// Closing the Settings window ends a Connect that waits.
+    private func connectWindowClosed() {
+        AppState.connect.windowClosed()
     }
 
     @ViewBuilder private var detail: some View {
@@ -64,6 +77,36 @@ struct WindowTitle: NSViewRepresentable {
 
     func updateNSView(_ view: NSView, context: Context) {
         DispatchQueue.main.async { view.window?.title = title }
+    }
+}
+
+/// Tells when the window it sits in is closing (the red button or ⌘W). The notice is a selector based
+/// observer, which the system removes by itself when the view goes away.
+struct WindowCloseWatcher: NSViewRepresentable {
+    let onClose: () -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = CloseWatcherView()
+        view.onClose = onClose
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        (view as? CloseWatcherView)?.onClose = onClose
+    }
+}
+
+private final class CloseWatcherView: NSView {
+    var onClose: () -> Void = {}
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowIsClosing), name: NSWindow.willCloseNotification, object: window)
+    }
+
+    @objc private func windowIsClosing() {
+        onClose()
     }
 }
 

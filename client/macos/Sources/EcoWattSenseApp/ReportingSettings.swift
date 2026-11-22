@@ -5,16 +5,19 @@ import SwiftUI
 struct ReportingSettings: View {
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var reporting = AppState.reporting
+    /// The text of the "This Mac" name field. Connect sends it as the name of this Mac.
+    @State private var name = ""
 
     var body: some View {
         Form {
             sendingSection
             serverSection
-            DeviceNameSection()
+            DeviceNameSection(name: $name)
             statusSection
             privacySection
         }
         .formStyle(.grouped)
+        .onAppear { name = settings.deviceName }
     }
 
     private var sendingSection: some View {
@@ -34,6 +37,7 @@ struct ReportingSettings: View {
                     .frame(width: 280)
             }
             KeyRow()
+            ConnectRow(name: name)
             TestRow()
         } header: {
             Text("Server")
@@ -86,7 +90,7 @@ struct ReportingSettings: View {
 private struct DeviceNameSection: View {
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var reporting = AppState.reporting
-    @State private var name = ""
+    @Binding var name: String
 
     var body: some View {
         Section {
@@ -106,7 +110,6 @@ private struct DeviceNameSection: View {
         } footer: {
             Footnote("The dashboard shows this name. It is sent when this Mac first connects, and again each time you save. Leave it empty to send no name. It is only what you type here: the app never reads the network name of this Mac.")
         }
-        .onAppear { name = settings.deviceName }
     }
 
     private func save() {

@@ -61,6 +61,12 @@ enum Palette {
     static let stateIdle = Color(light: 0xE5B53B, dark: 0xE5B53B)
     static let stateUnused = Color(light: 0xB8C0CC, dark: 0x5B6670)
     static let emptyRing = Color(light: 0xE3E8EE, dark: 0x24302B)
+
+    /// The names the Settings page of the window uses. Same values as page, text, muted and note.
+    static let suitePage = page
+    static let suiteText = text
+    static let suiteMuted = muted
+    static let suiteNote = note
 }
 
 extension Color {
