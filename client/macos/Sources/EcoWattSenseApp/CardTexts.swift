@@ -50,6 +50,12 @@ enum CardText {
         return isHex ? head.lowercased() : unknown
     }
 
+    /// The text of the device id in the JSON of `device.json` (`{"device_id": "..."}`), or nil when the file is missing or wrong.
+    static func deviceID(fromJSON data: Data?) -> String? {
+        guard let data, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return object["device_id"] as? String
+    }
+
     /// The row with the newest end time. The reader gives rows oldest first, but a test or a caller may not.
     static func newestRow(_ rows: [HistoryRow]) -> HistoryRow? {
         rows.max { $0.endUTC < $1.endUTC }

@@ -12,9 +12,15 @@ protocol ReportSending: AnyObject {
     func stop()
     func feed(_ snapshot: SystemPowerSnapshot)
     func willSleep()
+    func sendNow() async -> SendNowResult
 }
 
 extension ReportingService: ReportSending {}
+
+extension ReportSending {
+    /// A sender that cannot send at once (a test double) says so. `ReportingService` has its own `sendNow()`.
+    func sendNow() async -> SendNowResult { .notRunning }
+}
 
 /// Connects the settings to the sending of reports, and tells the screens how it goes.
 ///
@@ -210,6 +216,27 @@ final class ReportingModel: ObservableObject {
         case .failure(let error): testResult = error.message
         }
     }
+
+    // MARK: - Send now
+
+    /// The "Send now" button of the window. Sends the waiting reports at once, at most one try in 30 seconds.
+    func sendNow() async -> SendNowResult {
+        guard let sender else { return .notRunning }
+        return await sender.sendNow()
+    }
+
+    /// True when sending is on and an address and a key are set, so "Send now" can work.
+    var canSend: Bool {
+        enabled && problem == nil
+    }
+
+    /// The settings in force: the ones the running service holds, else the last the server gave (from the file).
+    /// The history uses their idle and unused thresholds to tell Active, Idle and Unused, like the reports.
+    var settingsInForce: ServerSettings {
+        enabled ? state.settings : fileSettings
+    }
+
+    private lazy var fileSettings: ServerSettings = Self.launchFiles().loadServerSettings() ?? .standard
 
     // MARK: - From the live source
 

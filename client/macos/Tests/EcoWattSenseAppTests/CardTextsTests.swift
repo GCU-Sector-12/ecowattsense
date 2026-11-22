@@ -46,6 +46,15 @@ private func row(_ end: String, watts: Double? = 10, measured: Double? = nil, ba
     #expect(CardText.shortID(fileText: "0a1b2c3z") == "Unknown")
 }
 
+@Test func theDeviceIdIsReadFromTheJsonOfTheDeviceFile() {
+    let json = Data(#"{"device_id":"0A1B2C3D-1111-2222-3333-444455556666"}"#.utf8)
+    #expect(CardText.deviceID(fromJSON: json) == "0A1B2C3D-1111-2222-3333-444455556666")
+    #expect(CardText.deviceID(fromJSON: nil) == nil)
+    #expect(CardText.deviceID(fromJSON: Data("not json".utf8)) == nil)
+    #expect(CardText.deviceID(fromJSON: Data(#"{"device_id":42}"#.utf8)) == nil)
+    #expect(CardText.deviceID(fromJSON: Data(#"["device_id"]"#.utf8)) == nil)
+}
+
 @Test func timesAreShownInTheGivenZoneWithEnglishMonths() {
     let moment = time("2026-11-14T10:05:00Z")
     #expect(CardText.clock(moment, timeZone: utc) == "10:05")

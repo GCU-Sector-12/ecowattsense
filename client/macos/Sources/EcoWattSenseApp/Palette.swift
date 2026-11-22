@@ -24,12 +24,15 @@ enum Palette {
     static let chartFill = Color(light: 0xECF9ED, dark: 0x1A3324)
     static let chartGrid = Color(light: 0xE6E9ED, dark: 0x22302A)
 
-    static let radius: CGFloat = 12
-    static let spacing: CGFloat = 16
+    /// The card of the window: radius 16, padding 22, gap 14 (the Windows client).
+    static let radius: CGFloat = 16
+    static let cardPadding: CGFloat = 22
+    static let spacing: CGFloat = 14
 
     // MARK: - The window of the energy suite (same look as the Windows client)
 
-    /// The sidebar, its selected item and its small text.
+    /// The sidebar, its selected item and its small text. White is the text on the dark sidebar in both modes.
+    static let sidebarText = Color(light: 0xFFFFFF, dark: 0xFFFFFF)
     static let sidebar = Color(light: 0x123C32, dark: 0x0C2621)
     static let sidebarSelected = Color(light: 0x285E50, dark: 0x1F4A3F)
     static let sidebarSubtitle = Color(light: 0xC1D8CF, dark: 0x8FB3A6)

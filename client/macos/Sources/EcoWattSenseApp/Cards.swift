@@ -1,27 +1,31 @@
 import EcoWattSenseCore
 import SwiftUI
 
+/// The card of the window: radius 16, padding 22, no border in light mode (a thin line in dark mode).
+/// `fill` is the card color; the green and amber cards give their own. A card fills the height of its row.
 struct Card<Content: View>: View {
+    var fill: Color = Palette.card
     @ViewBuilder let content: Content
 
     var body: some View {
         content
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card)
+            .padding(Palette.cardPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(fill)
             .clipShape(RoundedRectangle(cornerRadius: Palette.radius))
             .overlay(
-                RoundedRectangle(cornerRadius: Palette.radius).stroke(Palette.border)
+                RoundedRectangle(cornerRadius: Palette.radius).stroke(Palette.cardEdge)
             )
     }
 }
 
+/// The small label on top of a card (14, muted).
 struct CardTitle: View {
     let text: String
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 13, weight: .medium))
+        Text(text)
+            .font(.system(size: 14))
             .foregroundStyle(Palette.muted)
     }
 }
@@ -37,13 +41,13 @@ struct StatCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 CardTitle(text: title)
                 Text(value)
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: 30, weight: .semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(note)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.muted)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.note)
                     .lineLimit(2, reservesSpace: true)
             }
         }

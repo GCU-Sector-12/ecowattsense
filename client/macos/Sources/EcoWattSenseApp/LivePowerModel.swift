@@ -46,6 +46,9 @@ final class LivePowerModel: ObservableObject {
     /// The readings themselves, for whoever builds reports from them.
     let snapshotUpdates = PassthroughSubject<SystemPowerSnapshot, Never>()
 
+    /// Whether the main window is on screen. The 24 hour views read the history again when it comes back.
+    let windowVisibility = CurrentValueSubject<Bool, Never>(true)
+
     /// True when the numbers are synthetic (`-demo YES`).
     let isDemo: Bool
 
@@ -138,6 +141,7 @@ final class LivePowerModel: ObservableObject {
     /// The main window is on screen or not. Nothing is redrawn while it is not.
     func setWindowVisible(_ visible: Bool) {
         windowVisible = visible
+        windowVisibility.send(visible)
         applyVisibility()
         guard visible else { return }
         requestRefresh(force: true)

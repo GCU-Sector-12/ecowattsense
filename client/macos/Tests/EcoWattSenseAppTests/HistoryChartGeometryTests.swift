@@ -114,6 +114,14 @@ private func build(_ rows: [HistoryRow], zone: TimeZone = utc) -> HistoryChartLa
     #expect(build([row(10, 5)]).measuredSegments.isEmpty)
 }
 
+@Test func theWattLabelsAreShortAndKeepOneDecimalOnlyWhenNeeded() {
+    #expect(HistoryChartGeometry.wattLabel(0) == "0 W")
+    #expect(HistoryChartGeometry.wattLabel(5) == "5 W")
+    #expect(HistoryChartGeometry.wattLabel(10) == "10 W")
+    #expect(HistoryChartGeometry.wattLabel(0.25) == "0.25 W")
+    #expect(HistoryChartGeometry.wattLabel(100) == "100 W")
+}
+
 // MARK: - The frame
 
 @Test func theFrameKeepsTheWindowsMargins() {

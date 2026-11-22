@@ -77,6 +77,11 @@ enum HistoryChartGeometry {
         return step(n) * magnitude
     }
 
+    /// The text of a watt label of the axis: "0 W", "5 W", "0.25 W".
+    static func wattLabel(_ watts: Double) -> String {
+        String(format: "%g W", watts)
+    }
+
     private static func step(_ n: Double) -> Double {
         if n <= 1 { return 1 }
         if n <= 2 { return 2 }

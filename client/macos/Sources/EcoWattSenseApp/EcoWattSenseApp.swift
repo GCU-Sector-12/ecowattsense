@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import EcoWattSenseCore
 import os
 import SwiftUI
 
@@ -9,6 +10,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
+    private var versionServer: LocalVersionServer?
     private var subscriptions = Set<AnyCancellable>()
 
     /// The menu bar item is plain AppKit, not SwiftUI's `MenuBarExtra`. With `MenuBarExtra` in
@@ -24,6 +26,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { AppState.reporting.feed($0) }
             .store(in: &subscriptions)
         AppState.reporting.start()
+        startHistory()
+        startVersionListener()
+    }
+
+    /// Every whole Mac reading also goes to the history of 24 hours (never in demo mode, see `HistoryRecorder`).
+    /// The 24 hour views follow the visibility of the window and read again when a row is written.
+    private func startHistory() {
+        AppState.model.snapshotUpdates
+            .sink { AppState.history.feed($0) }
+            .store(in: &subscriptions)
+        AppState.model.windowVisibility
+            .sink { _ = AppState.historyView.visibilityChanged($0) }
+            .store(in: &subscriptions)
+    }
+
+    /// The small local server that tells a web page which version of the client runs here. Not in demo mode.
+    /// A busy port is not an error: the listener is simply not started.
+    private func startVersionListener() {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        guard !AppState.model.isDemo, let version else { return }
+        Task { versionServer = await LocalVersionServer.start(version: version) }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        versionServer?.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -51,6 +78,16 @@ enum AppState {
     static let settings = AppSettings()
     static let model = LivePowerModel.make()
     static let reporting = ReportingModel(settings: settings, isDemo: model.isDemo)
+    /// The files folder of this run: the standard one, or `-filesFolder` for a copy that is tried.
+    static let files = ReportingModel.launchFiles()
+    /// What the 24 hour views show, read from the history files.
+    static let historyView = HistoryViewModel(directory: files.historyDirectory)
+    /// Writes the history files. It tells the views when a row is written.
+    static let history = HistoryRecorder(
+        directory: files.historyDirectory,
+        isDemo: model.isDemo,
+        settings: { reporting.settingsInForce },
+        onRowWritten: { _ = historyView.rowWritten() })
 }
 
 struct EcoWattSenseApp: App {
@@ -62,10 +99,11 @@ struct EcoWattSenseApp: App {
         Window("EcoWattSense", id: MainWindow.id) {
             ContentView(model: model)
                 .environmentObject(settings)
-                .frame(minWidth: 780, minHeight: 760)
+                .frame(minWidth: 900, minHeight: 660)
                 .task { applyLaunchFlags() }
         }
         .windowResizability(.contentMinSize)
+        .defaultSize(width: 1000, height: 700)
         .commands {
             // ⌘W must hide the window like the red button does, not close it.
             CommandGroup(replacing: .saveItem) {
