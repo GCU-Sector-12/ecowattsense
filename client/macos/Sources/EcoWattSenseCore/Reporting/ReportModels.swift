@@ -18,6 +18,8 @@ public struct Report: Codable, Equatable, Sendable {
     public let idleSeconds: Int
     public let cpuPercent: Double
     public let screenLocked: Bool
+    /// True when the Mac ran on its battery at the end of the interval. The server needs this field.
+    public let onBattery: Bool
     public let os: String
     public let deviceType: String
     /// Energy taken from the grid (the wall socket) in the interval, in microjoules. This is the number that is
@@ -37,6 +39,7 @@ public struct Report: Codable, Equatable, Sendable {
         idleSeconds: Int,
         cpuPercent: Double,
         screenLocked: Bool,
+        onBattery: Bool = false,
         os: String = "macos",
         deviceType: String = "laptop",
         energyMicrojoules: Int64?,
@@ -50,6 +53,7 @@ public struct Report: Codable, Equatable, Sendable {
         self.idleSeconds = idleSeconds
         self.cpuPercent = cpuPercent
         self.screenLocked = screenLocked
+        self.onBattery = onBattery
         self.os = os
         self.deviceType = deviceType
         self.energyMicrojoules = energyMicrojoules
@@ -65,6 +69,7 @@ public struct Report: Codable, Equatable, Sendable {
         case idleSeconds = "idle_seconds"
         case cpuPercent = "cpu_percent"
         case screenLocked = "screen_locked"
+        case onBattery = "on_battery"
         case os
         case deviceType = "device_type"
         case energyMicrojoules = "energy_uj"
@@ -81,6 +86,8 @@ public struct Report: Codable, Equatable, Sendable {
         idleSeconds = try values.decode(Int.self, forKey: .idleSeconds)
         cpuPercent = try values.decode(Double.self, forKey: .cpuPercent)
         screenLocked = try values.decode(Bool.self, forKey: .screenLocked)
+        // Reports saved before this field existed have none. They count as not on the battery.
+        onBattery = try values.decodeIfPresent(Bool.self, forKey: .onBattery) ?? false
         os = try values.decode(String.self, forKey: .os)
         deviceType = try values.decode(String.self, forKey: .deviceType)
         energyMicrojoules = try values.decodeIfPresent(Int64.self, forKey: .energyMicrojoules)
@@ -98,6 +105,7 @@ public struct Report: Codable, Equatable, Sendable {
         try values.encode(idleSeconds, forKey: .idleSeconds)
         try values.encode(cpuPercent, forKey: .cpuPercent)
         try values.encode(screenLocked, forKey: .screenLocked)
+        try values.encode(onBattery, forKey: .onBattery)
         try values.encode(os, forKey: .os)
         try values.encode(deviceType, forKey: .deviceType)
         try values.encodeIfPresent(energyMicrojoules, forKey: .energyMicrojoules)

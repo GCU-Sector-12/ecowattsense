@@ -250,3 +250,23 @@ private func setup(interval: Int = 10, probe: FakeProbe = FakeProbe()) -> Setup 
     #expect(box.current.reportIntervalSeconds == 10)
     #expect(box.current.pingIntervalSeconds == 2)
 }
+
+@Test func aReportOnTheBatteryIsMarkedOnBattery() async {
+    let run = setup(interval: 10)
+    for second in 0...10 { run.recorder.send(.reading(batterySnapshot(second: Double(second)))) }
+
+    #expect(await eventually { await run.store.counts().unsent == 1 })
+    let report = await run.store.unsent(limit: 1).first?.report
+    #expect(report?.onBattery == true)
+    run.recorder.stop()
+}
+
+@Test func aReportOnTheGridIsNotMarkedOnBattery() async {
+    let run = setup(interval: 5)
+    for second in 0...5 { run.recorder.send(.reading(snapshot(second: Double(second)))) }
+
+    #expect(await eventually { await run.store.counts().unsent == 1 })
+    let report = await run.store.unsent(limit: 1).first?.report
+    #expect(report?.onBattery == false)
+    run.recorder.stop()
+}

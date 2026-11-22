@@ -74,6 +74,7 @@ actor RecorderCore {
             milliwatts: snapshot.systemLoadMilliwatts,
             batteryMilliwatts: snapshot.batteryMilliwatts,
             wallMilliwatts: snapshot.wallEstimateMilliwatts,
+            onBattery: snapshot.state == .battery,
             at: snapshot.date,
             reportInterval: length
         )
@@ -99,6 +100,7 @@ actor RecorderCore {
             idleSeconds: idle,
             cpuPercent: (cpu * 10).rounded() / 10,
             screenLocked: probe.screenLocked(),
+            onBattery: interval.onBattery,
             // What the socket gave. On the battery that is a plain 0, never missing: a missing number
             // makes the server estimate the energy from its table.
             energyMicrojoules: interval.wallMicrojoules,

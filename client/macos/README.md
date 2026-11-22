@@ -222,7 +222,7 @@ The key goes to the macOS Keychain, not to the settings.
 
 **What a report holds, and nothing else:** a random ID of this Mac (made at the first start), the time,
 the seconds the report covers, the state (active, idle, unused), seconds since the last key or mouse
-move, CPU load, whether the screen is locked, `macos` and `laptop`, and three energies in microjoules:
+move, CPU load, whether the screen is locked, whether the Mac runs on its battery (`on_battery`, a JSON true or false), `macos` and `laptop`, and three energies in microjoules:
 
 | Field | Meaning |
 |---|---|

@@ -18,6 +18,8 @@ public struct ReportAccumulator: Sendable {
         public let batteryMicrojoules: Int64
         /// Estimate of the energy taken from the wall socket. 0 on the battery. This is what is billed.
         public let wallMicrojoules: Int64
+        /// True when the last reading of the interval was taken on the battery.
+        public let onBattery: Bool
     }
 
     /// A longer pause between two readings counts as this much. Sleep must not add energy.
@@ -28,6 +30,7 @@ public struct ReportAccumulator: Sendable {
     private var millijoules = 0.0
     private var batteryMillijoules = 0.0
     private var wallMillijoules = 0.0
+    private var lastOnBattery = false
 
     public init() {}
 
@@ -37,6 +40,7 @@ public struct ReportAccumulator: Sendable {
         milliwatts: Double,
         batteryMilliwatts: Double = 0,
         wallMilliwatts: Double = 0,
+        onBattery: Bool = false,
         at date: Date,
         reportInterval: TimeInterval
     ) -> Interval? {
@@ -49,6 +53,7 @@ public struct ReportAccumulator: Sendable {
         batteryMillijoules += batteryMilliwatts * gap
         wallMillijoules += max(wallMilliwatts, 0) * gap
         lastDate = date
+        lastOnBattery = onBattery
         guard date.timeIntervalSince(start) >= reportInterval else { return nil }
         return finish(restart: true)
     }
@@ -79,7 +84,8 @@ public struct ReportAccumulator: Sendable {
             start: start, end: end, seconds: seconds,
             deviceMicrojoules: Int64((millijoules * 1000).rounded()),
             batteryMicrojoules: Int64((batteryMillijoules * 1000).rounded()),
-            wallMicrojoules: Int64((wallMillijoules * 1000).rounded())
+            wallMicrojoules: Int64((wallMillijoules * 1000).rounded()),
+            onBattery: lastOnBattery
         )
         guard restart else {
             intervalStart = nil

@@ -179,3 +179,38 @@ private func object(_ data: Data) throws -> NSDictionary {
     #expect(Wire.parseDate("2026-10-11T10:30:00.500000Z") == Date(timeIntervalSince1970: 1_791_714_600.5))
     #expect(Wire.parseDate("yesterday") == nil)
 }
+
+@Test func onBatteryIsWrittenAsAJSONBoolean() throws {
+    let on = try object(Wire.encoder().encode(makeReport(0, onBattery: true)))
+    let off = try object(Wire.encoder().encode(makeReport(0)))
+
+    #expect(on["on_battery"] as? Bool == true)
+    #expect(off["on_battery"] as? Bool == false)
+    #expect((on["on_battery"] as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } == true)
+}
+
+@Test func anOldBufferEntryWithoutOnBatteryStillDecodes() throws {
+    let old = """
+    {"device_id": "5f0c1e7a-3b9d-4c1e-8a52-0d6e4f7b9a11", "timestamp": "2026-10-10T14:05:00Z",
+     "interval_seconds": 300, "state": 2, "idle_seconds": 4, "cpu_percent": 12.5,
+     "screen_locked": false, "os": "macos", "device_type": "laptop"}
+    """
+    let report = try Wire.decoder().decode(Report.self, from: Data(old.utf8))
+
+    #expect(report.onBattery == false)
+}
+
+@Test func theReportHasOnlyFieldsTheServerAccepts() throws {
+    let accepted: Set<String> = [
+        "device_id", "timestamp", "interval_seconds", "state", "idle_seconds", "cpu_percent", "screen_locked",
+        "on_battery", "os", "device_type", "energy_uj", "battery_energy_uj", "device_energy_uj", "machine_hash",
+    ]
+    let report = Report(
+        deviceID: UUID(), timestamp: Date(timeIntervalSince1970: 1_800_000_000), intervalSeconds: 300,
+        state: .active, idleSeconds: 3, cpuPercent: 10, screenLocked: false, onBattery: true,
+        energyMicrojoules: 0, batteryEnergyMicrojoules: -1, deviceEnergyMicrojoules: 1
+    )
+    let written = try object(Wire.encoder().encode(report))
+
+    #expect(Set(written.allKeys.compactMap { $0 as? String }).isSubset(of: accepted))
+}

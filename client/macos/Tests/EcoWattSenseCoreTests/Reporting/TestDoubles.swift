@@ -59,7 +59,8 @@ func makeStore(window: TimeInterval = FileReportStore.defaultWindow, maxReports:
 func makeReport(
     _ second: Int,
     device: UUID = UUID(uuidString: "5F0C1E7A-3B9D-4C1E-8A52-0D6E4F7B9A11")!,
-    energy: Int64? = 1_000_000
+    energy: Int64? = 1_000_000,
+    onBattery: Bool = false
 ) -> Report {
     Report(
         deviceID: device,
@@ -69,6 +70,7 @@ func makeReport(
         idleSeconds: 3,
         cpuPercent: 10,
         screenLocked: false,
+        onBattery: onBattery,
         energyMicrojoules: energy
     )
 }
