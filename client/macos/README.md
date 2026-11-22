@@ -179,7 +179,10 @@ open -n .build/EcoWattSense.app --args -demo YES -chartSeries wholeMac,wall,cpu,
   typing the key. It shows "Code: ABCD-EFGH", opens `<address>/connect?code=...` in the default browser,
   and waits while the admin approves this Mac in the dashboard. The key is saved with the same code as the
   Save button (Keychain), the line says "Connected." and the key is never shown. It uses the name in the
-  "This Mac" field. Cancel, a change of the address, or closing the Settings window ends the wait.
+  "This Mac" field. After the approval the key is saved first, then the same name (same code as the Save
+  button of the name row), only when it is valid and not the stored one; an empty field never clears the
+  stored name; a failed name save keeps the key and the line says "Connected. The name was not saved."
+  Cancel, a change of the address, or closing the Settings window ends the wait.
   A failure shows one line. The logic is `ConnectModel` (tests with a fake client and a fake key store),
   the talking to the server is `ConnectClient` in Core. Do not press Connect against a real server to test it.
 - **Settings page (`SuiteSettingsPage`).** Read only: the server, this computer and the client version, with
