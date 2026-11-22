@@ -37,7 +37,21 @@ public struct ConnectCode: Equatable, Sendable, CustomStringConvertible, CustomD
     ///   - address: the server address as `ServerAddress.parse` gives it.
     ///   - code: the code, or nil for the page without a code.
     public static func pageURL(address: URL, code: String?) -> URL? {
-        nil
+        guard var parts = URLComponents(url: address, resolvingAgainstBaseURL: false) else { return nil }
+        let prefix = address.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        parts.path = prefix.isEmpty ? "/connect" : "/\(prefix)/connect"
+        parts.query = nil
+        parts.fragment = nil
+        guard let code else { return parts.url }
+        parts.percentEncodedQuery = "code=" + encodeQueryValue(code)
+        return parts.url
+    }
+
+    /// Only letters, digits and `-._~` stay as they are. Everything else becomes `%XX`.
+    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    private static func encodeQueryValue(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
     }
 }
 

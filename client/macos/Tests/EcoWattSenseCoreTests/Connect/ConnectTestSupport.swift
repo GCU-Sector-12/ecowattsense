@@ -96,10 +96,10 @@ final class ConnectStubProtocol: URLProtocol, @unchecked Sendable {
         defer { stream.close() }
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            if count <= 0 { break }
-            data.append(buffer, count: count)
+        var count = 1
+        while count > 0 && stream.hasBytesAvailable {
+            count = stream.read(&buffer, maxLength: buffer.count)
+            data.append(buffer, count: max(count, 0))
         }
         copy.httpBody = data
         return copy
