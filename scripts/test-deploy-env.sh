@@ -202,6 +202,103 @@ case_server_added() {
   need [ -z "$SERVICES" ]
 }
 
+# Put a fake git and a fake docker first in PATH. The fake git only logs its arguments to git.log.
+# FAKE_NO_ENV=1 makes "git cat-file" fail, like a branch without its settings file.
+make_fake_tools() {
+  mkdir -p fakebin
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$PWD_LOG/git.log"' \
+    '[ "$1" = "rev-parse" ] && echo 1111111111111111111111111111111111111111' \
+    '[ "$1" = "cat-file" ] && [ "${FAKE_NO_ENV:-0}" = "1" ] && exit 1' 'exit 0' > fakebin/git
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > fakebin/docker
+  chmod +x fakebin/git fakebin/docker
+}
+
+# Run the whole script in dry run with the fake tools. Output in out.txt, exit code in code.txt.
+run_script_dry() {
+  make_fake_tools
+  : > git.log
+  PWD_LOG="$PWD" PATH="$PWD/fakebin:$PATH" bash "$HERE/deploy.sh" --dry-run < /dev/null > out.txt 2>&1
+  echo $? > code.txt
+}
+
+case_branch_default_dev() {
+  new_workdir
+  unset ECOWATTSENSE_DEPLOY_BRANCH
+  run_script_dry
+  need same_text code.txt "0" || return 1
+  need has_line git.log "fetch origin dev" || return 1
+  need has_line git.log "rev-parse origin/dev" || return 1
+  need has_line git.log "show origin/dev:deploy/staging.env" || return 1
+  need [ "$(grep -c 'origin/main\|production.env' git.log)" -eq 0 ]
+}
+
+case_branch_other_used() {
+  new_workdir
+  ECOWATTSENSE_DEPLOY_BRANCH=main run_script_dry
+  need same_text code.txt "0" || return 1
+  need has_line git.log "fetch origin main" || return 1
+  need has_line git.log "rev-parse origin/main" || return 1
+  need has_line git.log "show origin/main:deploy/production.env" || return 1
+  need [ "$(grep -c 'origin/dev' git.log)" -eq 0 ]
+}
+
+# One bad name: the script exits with 2, prints the refusal and runs no git command at all.
+refuse_one_branch() {
+  ECOWATTSENSE_DEPLOY_BRANCH="$1" run_script_dry
+  need same_text code.txt "2" || return 1
+  need has_text out.txt "Refused ECOWATTSENSE_DEPLOY_BRANCH" || return 1
+  need [ ! -s git.log ]
+}
+
+case_branch_bad_refused() {
+  new_workdir
+  refuse_one_branch "main;ls" || return 1
+  refuse_one_branch "a b" || return 1
+  refuse_one_branch '$(x)' || return 1
+  refuse_one_branch "-x" || return 1
+  refuse_one_branch "dev|x"
+}
+
+case_env_path_choice() {
+  new_workdir
+  BRANCH=dev
+  need same_text <(branch_env_path) "deploy/staging.env" || return 1
+  BRANCH=main
+  need same_text <(branch_env_path) "deploy/production.env" || return 1
+  BRANCH=release-1
+  need same_text <(branch_env_path) "deploy/production.env"
+}
+
+case_env_file_missing_says_so() {
+  new_workdir
+  make_fake_tools
+  : > git.log
+  BRANCH=main
+  PWD_LOG="$PWD" PATH="$PWD/fakebin:$PATH" FAKE_NO_ENV=1 read_committed_settings > out.txt 2>&1
+  need has_text out.txt "env: no deploy/production.env on branch main, nothing read" || return 1
+  need [ "$(grep -c '^show' git.log)" -eq 0 ]
+}
+
+case_production_file_read() {
+  new_workdir
+  make_origin_repo
+  printf '%s\n' "EWS_A=from-production" > deploy/production.env
+  git add deploy/production.env
+  git "${GIT_ID[@]}" commit -q -m "add production env"
+  git "${GIT_ID[@]}" send-pack ../origin.git HEAD:refs/heads/main > /dev/null 2>&1
+  git fetch -q origin
+  BRANCH=main
+  write_input "EWS_C=stdin-c"
+  run_sync
+  need has_line .env "EWS_A=from-production" || return 1
+  need [ "$(grep -cF file-only .env)" -eq 0 ] || return 1
+  BRANCH=dev
+  rm -f .env
+  write_input "EWS_C=stdin-c"
+  run_sync
+  need has_line .env "EWS_B=file-only"
+}
+
 run_case "1 new key is appended" case_append
 run_case "2 changed value replaced in place" case_replace_in_place
 run_case "3 duplicate keys collapse" case_collapse_duplicates
@@ -216,6 +313,12 @@ run_case "11 file modes are 600" case_modes
 run_case "12 no secret value is printed" case_no_secret_printed
 run_case "13 committed file, stdin wins" case_committed_file
 run_case "14 env change adds server, no exit" case_server_added
+run_case "15 default branch is dev" case_branch_default_dev
+run_case "16 another branch is used" case_branch_other_used
+run_case "17 bad branch refused, nothing fetched" case_branch_bad_refused
+run_case "18 settings file by branch" case_env_path_choice
+run_case "19 missing production file says so" case_env_file_missing_says_so
+run_case "20 production file read on main" case_production_file_read
 
 echo "Passed: $PASSED, failed: $FAILED"
 [ "$FAILED" -eq 0 ]
