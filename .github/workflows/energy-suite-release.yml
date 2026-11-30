@@ -153,6 +153,10 @@ jobs:
             exit 1
           }
           "value=$($Matches[1])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          # Version 1 and later point the package at production. Version 0 stays on staging (the default of Build-Package.ps1).
+          $server = 'https://dev.ecowattsense.co.uk'
+          if ($Matches[1] -notmatch '^0(\.|$)') { $server = 'https://ecowattsense.co.uk' }
+          "server_url=$server" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - uses: actions/checkout@v4
         with:
@@ -174,8 +178,9 @@ jobs:
         env:
           ENERGY_SUITE_SIGNING_PASSWORD: ${{ secrets.ENERGY_SUITE_SIGNING_PASSWORD }}
           SUITE_VERSION: ${{ steps.version.outputs.value }}
+          SERVER_URL: ${{ steps.version.outputs.server_url }}
         run: |
-          pwsh -NoProfile -File client/windows/scripts/Build-Package.ps1 -Version $env:SUITE_VERSION -ReleaseTag $env:TAG -Sign -PfxPath $env:PFX_PATH
+          pwsh -NoProfile -File client/windows/scripts/Build-Package.ps1 -Version $env:SUITE_VERSION -ReleaseTag $env:TAG -ServerUrl $env:SERVER_URL -Sign -PfxPath $env:PFX_PATH
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Delete the signing certificate
