@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# Deploy EcoWattSense staging from branch dev.
-# Usage: deploy.sh [auto|server|front|all] [--dry-run]
+# Deploy EcoWattSense from one branch of origin into this clone.
+# Usage: [ECOWATTSENSE_DEPLOY_BRANCH=<branch>] deploy.sh [auto|server|front|all] [--dry-run]
+# ECOWATTSENSE_DEPLOY_BRANCH: the branch to deploy. Default dev (staging). Production uses main.
+#   Allowed characters: A-Z a-z 0-9 . _ / - (no leading dash). Anything else stops the script with exit code 2,
+#   before anything is fetched. The clone must have this branch checked out, because the script only fast-forwards it.
+# Settings file read from the branch: deploy/staging.env for dev, deploy/production.env for any other branch.
+# Who uses it: the staging workflow and timer (no variable, so dev) and a person on the production folder.
 set -euo pipefail
 
 MODE="auto"
+BRANCH="dev"
+BRANCH_RE='^[A-Za-z0-9._/][A-Za-z0-9._/-]*$'
 DRY_RUN=0
 OLD=""
 NEW=""
@@ -34,6 +41,15 @@ parse_args() {
   for arg in "$@"; do set_arg "$arg"; done
 }
 
+# Read the branch from ECOWATTSENSE_DEPLOY_BRANCH (default dev) into BRANCH.
+# Exits with code 2 and a message when the name has other characters than A-Z a-z 0-9 . _ / - or starts with a dash.
+choose_branch() {
+  BRANCH="${ECOWATTSENSE_DEPLOY_BRANCH:-dev}"
+  [[ "$BRANCH" =~ $BRANCH_RE ]] && return 0
+  echo "Refused ECOWATTSENSE_DEPLOY_BRANCH: use only letters, digits and . _ / - (no leading dash)" >&2
+  exit 2
+}
+
 go_to_repo_root() {
   cd "$(dirname "${BASH_SOURCE[0]}")/.."
 }
@@ -50,10 +66,12 @@ front_bind() {
   echo "${bind:-127.0.0.1}"
 }
 
-fetch_dev() {
-  git fetch origin dev
+# Fetch BRANCH from origin and set OLD (local HEAD) and NEW (origin/BRANCH).
+# Fails (git exit code) when the branch does not exist on origin or origin cannot be reached.
+fetch_branch() {
+  git fetch origin "$BRANCH"
   OLD="$(git rev-parse HEAD)"
-  NEW="$(git rev-parse origin/dev)"
+  NEW="$(git rev-parse "origin/$BRANCH")"
 }
 
 is_protected_key() {
@@ -100,8 +118,23 @@ parse_timed_lines() {
   while IFS= read -r -t 3 line || [ -n "$line" ]; do take_line "$line"; done
 }
 
+# Path of the settings file in the repo for BRANCH: staging for dev, production for every other branch.
+branch_env_path() {
+  [ "$BRANCH" = "dev" ] && { echo "deploy/staging.env"; return 0; }
+  echo "deploy/production.env"
+}
+
+# True when the file exists on origin/BRANCH.
+committed_env_exists() {
+  git cat-file -e "origin/$BRANCH:$1" 2>/dev/null
+}
+
+# Read the settings file of the branch. A branch other than dev without its file reads nothing and says so.
 read_committed_settings() {
-  { git show "origin/dev:deploy/staging.env" 2>/dev/null || true; } | parse_lines
+  local path
+  path="$(branch_env_path)"
+  [ "$BRANCH" = "dev" ] || committed_env_exists "$path" || { echo "env: no $path on branch $BRANCH, nothing read"; return 0; }
+  { git show "origin/$BRANCH:$path" 2>/dev/null || true; } | parse_lines
 }
 
 # Stdin counts only when its first line is the marker. A human waits at most 3 seconds.
@@ -261,7 +294,7 @@ dry_run_exit() {
 
 skip_if_none() {
   [ "$SERVICES" = "none" ] || return 0
-  git merge --ff-only origin/dev
+  git merge --ff-only "origin/$BRANCH"
   echo "$(date '+%F %T') ${OLD:0:7}..${NEW:0:7} no service changed"
   exit 0
 }
@@ -279,13 +312,14 @@ wait_for_health() {
 
 main() {
   parse_args "$@"
+  choose_branch
   go_to_repo_root
-  fetch_dev
+  fetch_branch
   sync_env
   choose_services
   dry_run_exit
   skip_if_none
-  git merge --ff-only origin/dev
+  git merge --ff-only "origin/$BRANCH"
   # shellcheck disable=SC2086
   docker compose up -d --build $SERVICES
   wait_for_health
