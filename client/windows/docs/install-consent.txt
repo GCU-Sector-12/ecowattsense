@@ -1,0 +1,75 @@
+EcoWattSense: installation notice and consent
+Version 1, 30 November 2026
+
+Please read this before you install EcoWattSense.
+
+1. What this software is
+
+EcoWattSense is a prototype. Group 12, a team of students at Glasgow Caledonian
+University, built it for the module Group Project. It reports how a computer is
+used and how much energy it uses. It sends these reports to an EcoWattSense
+server, where an administrator sees them in a dashboard.
+
+2. Administrator rights
+
+Setup asks for administrator rights on this computer. It needs them to:
+
+- install the EcoWattSense Windows service, which runs in the background from
+  system start,
+- add a task that starts the EcoWattSense tray program when you sign in,
+- copy the programs to C:\Program Files\EcoWattSense,
+- create the data folder C:\ProgramData\EcoWattSense,
+- read the energy sources of this computer.
+
+Setup uses these rights only for the steps above. To remove EcoWattSense, run
+Setup with the uninstall option. It removes the service, the start task and the
+programs. The data folder stays unless you choose to remove it.
+
+3. What data leaves this computer
+
+Nothing is sent until you connect this computer to a server. After that, the
+service sends reports to the address of that server. A report contains:
+
+- a random identifier of this computer,
+- the name you give this computer in Setup,
+- the time of the report and the length of the reporting interval,
+- the activity state (Active, Idle or Unused), the time since the last keyboard
+  or mouse input, and whether the screen is locked,
+- the average processor load,
+- the energy used in the interval, and whether the computer ran on battery,
+- the operating system and the type of computer (for example laptop or desktop).
+
+EcoWattSense does not record or send what you type, what is on your screen, the
+names of your programs or files, or your user name.
+
+4. How the data is used
+
+The data is used to test this software and to show that it works (a proof of
+concept), as part of the university project. We guarantee that it is not used
+for any other purpose. The project team and the teaching staff who mark the
+project can see it.
+
+5. No warranty, no liability
+
+EcoWattSense is a prototype. You get it as it is, without any warranty. You
+install and use it at your own risk. As far as the law allows, the authors are
+not responsible for any damage or loss caused by installing or using it.
+
+6. Copyright
+
+Copyright 2026 the EcoWattSense team (Group 12, Glasgow Caledonian University).
+The package also contains software from other authors, for example the .NET
+runtime from Microsoft. That software stays under the licence of its authors.
+
+7. Your consent
+
+By choosing "I agree" you confirm that:
+
+- you own this computer, or its owner allowed you to install software on it,
+- you allow Setup to use administrator rights for the steps in section 2,
+- you agree that the data in section 3 is sent and used as section 4 says.
+
+If you do not agree, choose "I do not agree". Setup then closes and installs
+nothing.
+
+Questions: https://github.com/GCU-Sector-12/ecowattsense
