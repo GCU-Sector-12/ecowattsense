@@ -30,9 +30,11 @@ public static class LocalVersionRules
 
     private const string HeadEnd = "\r\n\r\n";
 
+    /// <summary>The dashboard origins that may read the version: staging, production and the two local dev servers. Matched exactly.</summary>
     private static readonly string[] AllowedOrigins =
     {
         "https://dev.ecowattsense.co.uk",
+        "https://ecowattsense.co.uk",
         "http://localhost:5173",
         "http://127.0.0.1:5173"
     };

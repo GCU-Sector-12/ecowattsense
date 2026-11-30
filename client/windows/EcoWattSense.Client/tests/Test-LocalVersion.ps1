@@ -9,6 +9,7 @@ $checks = 0
 function Check($ok, $what) { if (!$ok) { throw "Failed: $what" }; $script:checks++ }
 $rules = [EcoWattSense.Client.Gui.LocalVersion.LocalVersionRules]
 $allowed = 'https://dev.ecowattsense.co.uk'
+$production = 'https://ecowattsense.co.uk'
 
 function Reply($head) { return $rules::BuildResponse($rules::ParseHead($head), '1.2.3') }
 function Request($method, $path, $extra) {
@@ -24,7 +25,7 @@ Check ($get.Contains('Content-Length: 19')) 'the length matches the body'
 Check (!$get.Contains('Access-Control-')) 'no origin, no CORS headers'
 
 # CORS for the three allowed origins
-foreach ($origin in $allowed, 'http://localhost:5173', 'http://127.0.0.1:5173') {
+foreach ($origin in $allowed, $production, 'http://localhost:5173', 'http://127.0.0.1:5173') {
     $reply = Reply (Request 'GET' '/version' "Origin: $origin`r`n")
     Check ($reply.Contains("Access-Control-Allow-Origin: $origin`r`n")) "allowed origin $origin"
     Check ($reply.Contains("Vary: Origin`r`n")) 'Vary: Origin'
@@ -33,7 +34,7 @@ foreach ($origin in $allowed, 'http://localhost:5173', 'http://127.0.0.1:5173') 
 }
 
 # Unknown origins get no CORS headers (exact match only)
-foreach ($origin in 'https://evil.example', 'https://dev.ecowattsense.co.uk.evil.example', 'http://localhost:5174', 'null') {
+foreach ($origin in 'https://evil.example', 'https://dev.ecowattsense.co.uk.evil.example', 'http://localhost:5174', 'null', 'http://ecowattsense.co.uk', 'https://ecowattsense.co.uk.evil.example', 'https://evil-ecowattsense.co.uk', 'https://www.ecowattsense.co.uk', 'https://ecowattsense.co.uk:8443', 'https://ecowattsense.co.uk/') {
     $reply = Reply (Request 'GET' '/version' "Origin: $origin`r`n")
     Check ($reply.StartsWith('HTTP/1.1 200') -and !$reply.Contains('Access-Control-')) "unknown origin $origin has no CORS headers"
 }
