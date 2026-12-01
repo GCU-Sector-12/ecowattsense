@@ -4,6 +4,7 @@
 # ECOWATTSENSE_DEPLOY_BRANCH: the branch to deploy. Default dev (staging). Production uses main.
 #   Allowed characters: A-Z a-z 0-9 . _ / - (no leading dash). Anything else stops the script with exit code 2,
 #   before anything is fetched. The clone must have this branch checked out, because the script only fast-forwards it.
+#   Another branch or a detached HEAD stops the script with exit code 2, also with --dry-run, before anything is fetched or written.
 # Settings file read from the branch: deploy/staging.env for dev, deploy/production.env for any other branch.
 # Who uses it: the staging workflow and timer (no variable, so dev) and a person on the production folder.
 set -euo pipefail
@@ -18,6 +19,10 @@ SERVICES=""
 
 # Settings sync. The VM owns the protected keys, the script never touches them.
 ENV_CHANGED=0
+CHANGED_KEYS=""
+# Keys that docker-compose.yml passes as build arguments of front. A change of one of them needs a new front image.
+# scripts/test-deploy-env.sh compares this list with docker-compose.yml.
+FRONT_BUILD_KEYS="ECOWATTSENSE_DEVICES_DATA_SOURCE ECOWATTSENSE_SUMMARY_DATA_SOURCE ECOWATTSENSE_HISTORY_DATA_SOURCE ECOWATTSENSE_SETTINGS_DATA_SOURCE"
 ENV_FILE=".env"
 ENV_MARKER="# ews-env v1"
 ENV_KEY_RE='^((EWS|ECOWATTSENSE)_[A-Z0-9_]+)=(.*)$'
@@ -52,6 +57,17 @@ choose_branch() {
 
 go_to_repo_root() {
   cd "$(dirname "${BASH_SOURCE[0]}")/.."
+}
+
+# Stop with exit code 2 when the checked-out branch is not BRANCH or HEAD is detached.
+# The script only fast-forwards, so a clone on another branch would be moved or mixed up.
+# Fails closed: when git cannot name the branch, it counts as detached. Runs before any fetch or write.
+check_checked_out_branch() {
+  local current=""
+  current="$(git symbolic-ref --quiet --short HEAD)" || current=""
+  [ "$current" = "$BRANCH" ] && return 0
+  echo "Refused: this clone has '${current:-detached HEAD}' checked out, but the deploy branch is '$BRANCH'. Check out '$BRANCH' first." >&2
+  exit 2
 }
 
 front_port() {
@@ -211,6 +227,7 @@ report_env() {
   names="$(tr '\n' ' ' < "$NAMES_TMP")"
   names="${names% }"
   [ -n "$names" ] || { echo "env: unchanged"; return 0; }
+  CHANGED_KEYS="$names"
   [ "$DRY_RUN" -eq 0 ] || { echo "env: would update $names"; return 0; }
   install_env
   echo "env: updated $names"
@@ -261,19 +278,45 @@ select_services() {
     server|front) SERVICES="$MODE" ; return ;;
   esac
   has_containers || { SERVICES="" ; return; }
-  [ "$OLD" = "$NEW" ] && [ "$ENV_CHANGED" -eq 0 ] && { echo "nothing new"; exit 0; }
+  [ "$OLD" = "$NEW" ] && ! env_is_changed && { echo "nothing new"; exit 0; }
   pick_from_diff
 }
 
-# A changed .env needs a new server container, even when no code changed.
-add_server_if_env_changed() {
-  [ "$ENV_CHANGED" -eq 1 ] || return 0
-  [ -n "$SERVICES" ] || return 0
-  [ "$SERVICES" != "none" ] || { SERVICES="server"; return 0; }
+# True when the settings changed: installed (ENV_CHANGED) or, in a dry run, only noted in CHANGED_KEYS.
+env_is_changed() {
+  [ "$ENV_CHANGED" -eq 1 ] || [ -n "$CHANGED_KEYS" ]
+}
+
+# True when the key is in FRONT_BUILD_KEYS.
+is_front_build_key() {
+  case " $FRONT_BUILD_KEYS " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+# True when one of the changed keys is a build argument of front.
+changed_keys_hit_front() {
+  local key
+  for key in $CHANGED_KEYS; do is_front_build_key "$key" && return 0; done
+  return 1
+}
+
+# Add one service name to SERVICES when it is not in the list yet. SERVICES must not be empty.
+add_service() {
   case " $SERVICES " in
-    *" server "*) ;;
-    *) SERVICES="$SERVICES server" ;;
+    *" $1 "*) ;;
+    *) SERVICES="$SERVICES $1" ;;
   esac
+}
+
+# A changed .env needs a new server container, even when no code changed.
+# A changed front build argument needs a new front image too. A dry run selects the same as a real run.
+add_server_if_env_changed() {
+  env_is_changed || return 0
+  [ -n "$SERVICES" ] || return 0
+  [ "$SERVICES" != "none" ] || SERVICES="server"
+  add_service server
+  changed_keys_hit_front || return 0
+  add_service front
 }
 
 choose_services() {
@@ -314,6 +357,7 @@ main() {
   parse_args "$@"
   choose_branch
   go_to_repo_root
+  check_checked_out_branch
   fetch_branch
   sync_env
   choose_services
