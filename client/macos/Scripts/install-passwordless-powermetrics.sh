@@ -59,4 +59,4 @@ visudo -c >/dev/null || { rm -f "$target"; echo "The whole sudoers setup failed 
 echo
 echo "Installed $target"
 echo "Test it as yourself (it should print samples, not ask for a password):"
-echo "    sudo -n /usr/bin/powermetrics --samplers cpu_power,gpu_power,ane_power --format plist -i 1000 -n 1 | head -c 200"
+echo "    sudo -n /usr/bin/powermetrics --samplers cpu_power,gpu_power,ane_power --format plist -i 1000 | head -c 200"
