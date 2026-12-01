@@ -1,0 +1,7 @@
+{
+  "device_id": "5f0c1e7a-3b9d-4c1e-8a52-0d6e4f7b9a11",
+  "unsent_reports": 12,
+  "acks": [
+    { "command_id": 41, "result": "done" }
+  ]
+}

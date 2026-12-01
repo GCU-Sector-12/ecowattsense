@@ -13,7 +13,7 @@ client/
     EcoWattSense.Client.Gui/    Windows tray app and monitoring window
     scripts/                    Start automatically at login (install and uninstall)
   linux/                       Future Linux client
-  macos/                       Future macOS client
+  macos/                       macOS client, a native Swift app (see macos/README.md)
   spike/                       Small test scripts
 ```
 
