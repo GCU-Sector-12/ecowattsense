@@ -133,25 +133,144 @@ private func feed(
     #expect(done.first?.wallMicrojoules == 0)
 }
 
-@Test func unpluggingInTheMiddleKeepsBothPartsOfTheInterval() {
-    var accumulator = ReportAccumulator()
-    var done: [ReportAccumulator.Interval] = []
-
-    // Seconds 0 to 5 charge, seconds 6 to 10 run on the battery. A reading counts for the second before it.
-    for second in 0...10 {
-        let charging = second <= 5
-        let finished = accumulator.add(
-            milliwatts: 20_000,
-            batteryMilliwatts: charging ? 10_000 : -20_000,
-            wallMilliwatts: charging ? 30_000 : 0,
-            at: at(Double(second)), reportInterval: 10
+/// One reading per second with the given power source, from `first` to `last`. Plugged in the
+/// Mac uses 20 W and the socket gives 30 W; on the battery the battery gives 20 W and the socket 0.
+private func feedSource(
+    _ accumulator: inout ReportAccumulator, onBattery: (Int) -> Bool, from first: Int, to last: Int, interval: TimeInterval
+) -> [ReportAccumulator.Interval] {
+    (first...last).compactMap {
+        let battery = onBattery($0)
+        return accumulator.add(
+            milliwatts: 20_000, batteryMilliwatts: battery ? -20_000 : 10_000, wallMilliwatts: battery ? 0 : 30_000,
+            onBattery: battery, at: at(Double($0)), reportInterval: interval
         )
-        done.append(contentsOf: finished.map { [$0] } ?? [])
     }
+}
 
-    // Readings 1 to 5 charge: +10 W for 5 s. Readings 6 to 10 discharge: -20 W for 5 s.
-    #expect(done.first?.batteryMicrojoules == 50_000_000 - 100_000_000)
-    #expect(done.first?.wallMicrojoules == 150_000_000)  // 30 W for 5 s
+@Test func unpluggingInTheMiddleGivesTwoIntervalsThatNeverMixThePowerSources() {
+    var accumulator = ReportAccumulator()
+
+    // Readings 0 to 5 are plugged in, readings 6 to 10 are on the battery. A reading counts for the second before it.
+    var done = feedSource(&accumulator, onBattery: { $0 >= 6 }, from: 0, to: 10, interval: 10)
+    done += [accumulator.closeNow()].compactMap { $0 }
+
+    #expect(done.count == 2)
+    #expect(done.map(\.onBattery) == [false, true])
+    #expect(done.map(\.seconds) == [5, 5])
+    #expect(done[0].wallMicrojoules == 150_000_000)  // 30 W for 5 s
+    #expect(done[0].batteryMicrojoules == 50_000_000)
+    #expect(done[1].wallMicrojoules == 0)
+    #expect(done[1].batteryMicrojoules == -100_000_000)
+}
+
+@Test func pluggingInInTheMiddleGivesTwoIntervalsThatNeverMixThePowerSources() {
+    var accumulator = ReportAccumulator()
+
+    var done = feedSource(&accumulator, onBattery: { $0 <= 5 }, from: 0, to: 10, interval: 10)
+    done += [accumulator.closeNow()].compactMap { $0 }
+
+    #expect(done.count == 2)
+    #expect(done.map(\.onBattery) == [true, false])
+    #expect(done[0].wallMicrojoules == 0)
+    #expect(done[1].wallMicrojoules == 150_000_000)
+}
+
+@Test func noChangeOfPowerSourceGivesOneInterval() {
+    var accumulator = ReportAccumulator()
+
+    let done = feedSource(&accumulator, onBattery: { _ in false }, from: 0, to: 10, interval: 10)
+
+    #expect(done.count == 1)
+    #expect(done[0].seconds == 10)
+    #expect(done[0].wallMicrojoules == 300_000_000)
+}
+
+@Test func splittingAtAChangeDoesNotLoseOrAddEnergy() {
+    var split = ReportAccumulator()
+    var whole = ReportAccumulator()
+
+    var parts = feedSource(&split, onBattery: { $0 >= 6 }, from: 0, to: 10, interval: 10)
+    parts += [split.closeNow()].compactMap { $0 }
+    var one = feedSource(&whole, onBattery: { _ in false }, from: 0, to: 10, interval: 10)
+    one += [whole.closeNow()].compactMap { $0 }
+
+    // The same readings, only the source flag differs, so the device energy must add up to the same.
+    #expect(parts.map(\.deviceMicrojoules).reduce(0, +) == one.map(\.deviceMicrojoules).reduce(0, +))
+    #expect(parts.map(\.seconds).reduce(0, +) == 10)
+}
+
+@Test func aChangeOnTheFirstReadingOfAnIntervalMakesNoEmptyReport() {
+    var accumulator = ReportAccumulator()
+    let done = feedSource(&accumulator, onBattery: { $0 >= 1 }, from: 0, to: 4, interval: 100)
+        + [accumulator.closeNow()].compactMap { $0 }
+
+    // Reading 0 is plugged in and alone (under 1 s, no energy), so only the battery interval is reported.
+    #expect(done.count == 1)
+    #expect(done[0].onBattery)
+    #expect(done[0].wallMicrojoules == 0)
+}
+
+@Test func theFirstReadingEverSetsThePowerSource() {
+    var accumulator = ReportAccumulator()
+
+    // The first reading is on the battery: a change to plugged in at the second reading must split.
+    _ = accumulator.add(milliwatts: 20_000, onBattery: true, at: at(0), reportInterval: 100)
+    _ = accumulator.add(milliwatts: 20_000, onBattery: true, at: at(3), reportInterval: 100)
+    let closed = accumulator.add(milliwatts: 20_000, wallMilliwatts: 30_000, onBattery: false, at: at(4), reportInterval: 100)
+
+    #expect(closed?.onBattery == true)
+    #expect(closed?.seconds == 3)
+}
+
+@Test func severalChangesInAFewSecondsNeverMixTheSourcesAndKeepTheTotalEnergy() {
+    var accumulator = ReportAccumulator()
+    let flags = [false, false, true, false, true, true, false, false]
+
+    var done = feedSource(&accumulator, onBattery: { flags[$0] }, from: 0, to: 7, interval: 100)
+    done += [accumulator.closeNow()].compactMap { $0 }
+
+    #expect(done.allSatisfy { !$0.onBattery || $0.wallMicrojoules == 0 })
+    #expect(done.map(\.deviceMicrojoules).reduce(0, +) == 140_000_000)  // 20 W for 7 s
+}
+
+@Test func aChangeAfterAPauseCountsTheGapAtMostFiveSecondsInTheNewInterval() {
+    var accumulator = ReportAccumulator()
+    _ = accumulator.add(milliwatts: 20_000, wallMilliwatts: 30_000, onBattery: false, at: at(0), reportInterval: 100)
+    _ = accumulator.add(milliwatts: 20_000, wallMilliwatts: 30_000, onBattery: false, at: at(2), reportInterval: 100)
+    let closed = accumulator.add(milliwatts: 20_000, onBattery: true, at: at(60), reportInterval: 100)
+
+    #expect(closed?.onBattery == false)
+    #expect(closed?.seconds == 2)
+    #expect(accumulator.closeNow()?.deviceMicrojoules == 100_000_000)  // 20 W for the 5 s limit
+}
+
+@Test func aChangeThatAlsoCompletesTheIntervalLosesNothing() {
+    var accumulator = ReportAccumulator()
+    _ = accumulator.add(milliwatts: 20_000, wallMilliwatts: 30_000, onBattery: false, at: at(0), reportInterval: 3)
+    _ = accumulator.add(milliwatts: 20_000, wallMilliwatts: 30_000, onBattery: false, at: at(1), reportInterval: 3)
+    let closed = accumulator.add(milliwatts: 20_000, onBattery: true, at: at(4), reportInterval: 3)
+    let rest = accumulator.add(milliwatts: 20_000, onBattery: true, at: at(5), reportInterval: 3)
+
+    #expect(closed?.onBattery == false)
+    #expect(closed?.deviceMicrojoules == 20_000_000)
+    #expect(rest?.onBattery == true)
+    #expect(rest?.deviceMicrojoules == 80_000_000)  // 3 s gap of reading 4 plus 1 s of reading 5, 20 W
+}
+
+@Test func noIntervalOnTheBatteryHasWallEnergyForAnyFixedSequence() {
+    let sequences: [[Bool]] = [
+        [false, true], [true, false], [false, false, true, true, false], [true, false, true, false, true, false],
+        [false, true, true, true, true, true, true, true, true, true, true, true, false],
+        [true, true, true, true, true, true, true, true, true, true, true, true, true],
+    ]
+    for flags in sequences {
+        for length in [3.0, 5.0, 100.0] {
+            var accumulator = ReportAccumulator()
+            var done = feedSource(&accumulator, onBattery: { flags[$0] }, from: 0, to: flags.count - 1, interval: length)
+            done += [accumulator.closeNow()].compactMap { $0 }
+            #expect(done.allSatisfy { !$0.onBattery || $0.wallMicrojoules == 0 })
+        }
+    }
 }
 
 @Test func aPauseCountsAtMostFiveSecondsForTheBatteryAndTheWallToo() {

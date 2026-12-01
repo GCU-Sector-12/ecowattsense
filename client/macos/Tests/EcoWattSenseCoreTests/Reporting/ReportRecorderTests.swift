@@ -103,6 +103,20 @@ private func setup(interval: Int = 10, probe: FakeProbe = FakeProbe()) -> Setup 
     run.recorder.stop()
 }
 
+@Test func unpluggingInTheMiddleGivesReportsTheServerAccepts() async {
+    let run = setup(interval: 10)
+
+    for second in 0...5 { run.recorder.send(.reading(snapshot(second: Double(second)))) }
+    for second in 6...10 { run.recorder.send(.reading(batterySnapshot(second: Double(second)))) }
+    run.recorder.send(.reportNow)
+
+    #expect(await eventually { await run.store.counts().unsent == 2 })
+    let reports = await run.store.unsent(limit: 10).map(\.report)
+    #expect(reports.map(\.onBattery) == [false, true])
+    #expect(reports.map(\.energyMicrojoules) == [100_000_000, 0])  // the server refuses energy above 0 on the battery
+    run.recorder.stop()
+}
+
 @Test func aReportOnTheBatteryIsStillMadeAndKeepsTheState() async {
     let probe = FakeProbe()
     probe.setIdle(5)

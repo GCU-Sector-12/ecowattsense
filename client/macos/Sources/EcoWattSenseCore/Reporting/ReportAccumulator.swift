@@ -36,6 +36,10 @@ public struct ReportAccumulator: Sendable {
 
     /// Adds one reading. Returns the interval when it is complete.
     /// `milliwatts` is the whole Mac. The battery power is signed, the wall power is an estimate.
+    ///
+    /// An interval never mixes the two power sources. A reading from the other source ends the
+    /// interval at the last reading of the old source and is counted in a new interval. That
+    /// reading is not checked for completion, so the next one does it and nothing is lost.
     public mutating func add(
         milliwatts: Double,
         batteryMilliwatts: Double = 0,
@@ -44,16 +48,21 @@ public struct ReportAccumulator: Sendable {
         at date: Date,
         reportInterval: TimeInterval
     ) -> Interval? {
-        guard let start = intervalStart, let last = lastDate else {
+        guard let last = lastDate, intervalStart != nil else {
             begin(at: date)
+            lastOnBattery = onBattery
             return nil
         }
+        let sourceChanged = onBattery != lastOnBattery
+        let closed = sourceChanged ? finish(restart: true) : nil
+        let start = intervalStart ?? date
         let gap = min(max(date.timeIntervalSince(last), 0), Self.longestGap)
         millijoules += max(milliwatts, 0) * gap
         batteryMillijoules += batteryMilliwatts * gap
         wallMillijoules += max(wallMilliwatts, 0) * gap
         lastDate = date
         lastOnBattery = onBattery
+        guard !sourceChanged else { return closed }
         guard date.timeIntervalSince(start) >= reportInterval else { return nil }
         return finish(restart: true)
     }
