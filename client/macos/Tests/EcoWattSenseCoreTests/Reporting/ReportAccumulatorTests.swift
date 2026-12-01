@@ -257,20 +257,20 @@ private func feedSource(
     #expect(rest?.deviceMicrojoules == 80_000_000)  // 3 s gap of reading 4 plus 1 s of reading 5, 20 W
 }
 
-@Test func noIntervalOnTheBatteryHasWallEnergyForAnyFixedSequence() {
-    let sequences: [[Bool]] = [
-        [false, true], [true, false], [false, false, true, true, false], [true, false, true, false, true, false],
-        [false, true, true, true, true, true, true, true, true, true, true, true, false],
-        [true, true, true, true, true, true, true, true, true, true, true, true, true],
-    ]
-    for flags in sequences {
-        for length in [3.0, 5.0, 100.0] {
-            var accumulator = ReportAccumulator()
-            var done = feedSource(&accumulator, onBattery: { flags[$0] }, from: 0, to: flags.count - 1, interval: length)
-            done += [accumulator.closeNow()].compactMap { $0 }
-            #expect(done.allSatisfy { !$0.onBattery || $0.wallMicrojoules == 0 })
-        }
-    }
+/// Fixed orders of the power source (true = on the battery), one flag for each second.
+private let sourceSequences: [[Bool]] = [
+    [false, true], [true, false], [false, false, true, true, false], [true, false, true, false, true, false],
+    [false, true, true, true, true, true, true, true, true, true, true, true, false],
+    [true, true, true, true, true, true, true, true, true, true, true, true, true],
+]
+
+/// The server refuses a report with wall energy on the battery, so no order of the two sources may make one.
+@Test(arguments: sourceSequences, [3.0, 5.0, 100.0])
+func noIntervalOnTheBatteryHasWallEnergyForAnyFixedSequence(flags: [Bool], length: Double) {
+    var accumulator = ReportAccumulator()
+    var done = feedSource(&accumulator, onBattery: { flags[$0] }, from: 0, to: flags.count - 1, interval: length)
+    done += [accumulator.closeNow()].compactMap { $0 }
+    #expect(done.allSatisfy { !$0.onBattery || $0.wallMicrojoules == 0 })
 }
 
 @Test func aPauseCountsAtMostFiveSecondsForTheBatteryAndTheWallToo() {
