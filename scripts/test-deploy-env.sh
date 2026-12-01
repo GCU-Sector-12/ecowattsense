@@ -202,15 +202,32 @@ case_server_added() {
   need [ -z "$SERVICES" ]
 }
 
-# Put a fake git and a fake docker first in PATH. The fake git only logs its arguments to git.log.
-# FAKE_NO_ENV=1 makes "git cat-file" fail, like a branch without its settings file.
+# Put a fake git, docker and curl first in PATH. The fake git logs its arguments to git.log, the fake docker to docker.log.
+# Switches (environment): FAKE_HEAD = checked-out branch (empty means detached HEAD); FAKE_NO_ENV=1 makes "git cat-file" fail,
+# like a branch without its settings file; FAKE_NEW=1 makes origin/BRANCH differ from HEAD; FAKE_DIFF = changed file names;
+# FAKE_CONTAINERS=1 makes "docker compose ps -q" list a container.
 make_fake_tools() {
   mkdir -p fakebin
-  printf '%s\n' '#!/usr/bin/env bash' 'echo "$*" >> "$PWD_LOG/git.log"' \
-    '[ "$1" = "rev-parse" ] && echo 1111111111111111111111111111111111111111' \
-    '[ "$1" = "cat-file" ] && [ "${FAKE_NO_ENV:-0}" = "1" ] && exit 1' 'exit 0' > fakebin/git
-  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > fakebin/docker
-  chmod +x fakebin/git fakebin/docker
+  cat > fakebin/git <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$PWD_LOG/git.log"
+new_sha() { [ "${FAKE_NEW:-0}" = "1" ] && { echo 2222222222222222222222222222222222222222; return; }; echo 1111111111111111111111111111111111111111; }
+case "$1" in
+  symbolic-ref) [ -n "${FAKE_HEAD:-}" ] || exit 1; echo "$FAKE_HEAD" ;;
+  rev-parse) [ "$2" = "HEAD" ] && echo 1111111111111111111111111111111111111111 || new_sha ;;
+  cat-file) [ "${FAKE_NO_ENV:-0}" = "1" ] && exit 1 ;;
+  diff) printf '%s\n' ${FAKE_DIFF:-} ;;
+esac
+exit 0
+FAKE
+  cat > fakebin/docker <<'FAKE'
+#!/usr/bin/env bash
+echo "$*" >> "$PWD_LOG/docker.log"
+[ "$2" = "ps" ] && [ "${FAKE_CONTAINERS:-0}" = "1" ] && echo abc
+exit 0
+FAKE
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > fakebin/curl
+  chmod +x fakebin/git fakebin/docker fakebin/curl
 }
 
 # Run the whole script in dry run with the fake tools. Output in out.txt, exit code in code.txt.
@@ -224,7 +241,7 @@ run_script_dry() {
 case_branch_default_dev() {
   new_workdir
   unset ECOWATTSENSE_DEPLOY_BRANCH
-  run_script_dry
+  FAKE_HEAD=dev run_script_dry
   need same_text code.txt "0" || return 1
   need has_line git.log "fetch origin dev" || return 1
   need has_line git.log "rev-parse origin/dev" || return 1
@@ -234,7 +251,7 @@ case_branch_default_dev() {
 
 case_branch_other_used() {
   new_workdir
-  ECOWATTSENSE_DEPLOY_BRANCH=main run_script_dry
+  FAKE_HEAD=main ECOWATTSENSE_DEPLOY_BRANCH=main run_script_dry
   need same_text code.txt "0" || return 1
   need has_line git.log "fetch origin main" || return 1
   need has_line git.log "rev-parse origin/main" || return 1
@@ -299,6 +316,161 @@ case_production_file_read() {
   need has_line .env "EWS_B=file-only"
 }
 
+# Copy deploy.sh into a throw-away repo folder, so the script finds its repo root there and never touches the real .env.
+# Runs it with the fake tools. Arguments go to the script, stdin comes from in.txt (empty when missing).
+# Output in out.txt, exit code in code.txt, git and docker calls in git.log and docker.log.
+run_fixture() {
+  make_fake_tools
+  mkdir -p repo/scripts
+  cp "$HERE/deploy.sh" repo/scripts/deploy.sh
+  [ -f in.txt ] || : > in.txt
+  : > git.log
+  : > docker.log
+  ( cd repo && PWD_LOG="$OLDPWD" PATH="$OLDPWD/fakebin:$PATH" bash scripts/deploy.sh "$@" < ../in.txt > ../out.txt 2>&1 )
+  echo $? > code.txt
+}
+
+# Refused branch check: exit 2, both names on stderr, .env unchanged, no git command except symbolic-ref.
+refuse_checkout() {
+  : > in.txt
+  printf '%s\n' "EWS_A=old" > repo/.env
+  cp repo/.env before.txt
+  run_fixture "$@"
+  need same_text code.txt "2" || return 1
+  need has_text out.txt "checked out" || return 1
+  need cmp -s repo/.env before.txt || return 1
+  need [ ! -e repo/.env.bak ] || return 1
+  need [ "$(grep -vc '^symbolic-ref' git.log)" -eq 0 ]
+}
+
+case_checkout_main_no_variable() {
+  new_workdir
+  mkdir repo
+  unset ECOWATTSENSE_DEPLOY_BRANCH
+  FAKE_HEAD=main refuse_checkout || return 1
+  need has_text out.txt "'main'" || return 1
+  need has_text out.txt "'dev'" || return 1
+  FAKE_HEAD=main refuse_checkout --dry-run
+}
+
+case_checkout_dev_variable_main() {
+  new_workdir
+  mkdir repo
+  ECOWATTSENSE_DEPLOY_BRANCH=main FAKE_HEAD=dev refuse_checkout || return 1
+  ECOWATTSENSE_DEPLOY_BRANCH=main FAKE_HEAD=dev refuse_checkout --dry-run
+}
+
+case_checkout_detached() {
+  new_workdir
+  mkdir repo
+  unset ECOWATTSENSE_DEPLOY_BRANCH
+  FAKE_HEAD="" refuse_checkout || return 1
+  need has_text out.txt "detached HEAD" || return 1
+  FAKE_HEAD="" refuse_checkout --dry-run
+}
+
+# Matching checkout: the check passes and the script goes on to fetch the branch.
+pass_checkout() {
+  run_fixture "$@"
+  need same_text code.txt "0" || return 1
+  need has_line git.log "fetch origin $BRANCH_UNDER_TEST"
+}
+
+case_checkout_matches() {
+  new_workdir
+  BRANCH_UNDER_TEST=dev
+  unset ECOWATTSENSE_DEPLOY_BRANCH
+  FAKE_HEAD=dev pass_checkout || return 1
+  FAKE_HEAD=dev pass_checkout --dry-run || return 1
+  BRANCH_UNDER_TEST=main
+  ECOWATTSENSE_DEPLOY_BRANCH=main FAKE_HEAD=main pass_checkout || return 1
+  ECOWATTSENSE_DEPLOY_BRANCH=main FAKE_HEAD=main pass_checkout --dry-run
+}
+
+# Services fixture: a running stack and an .env with one data-source key and one other key.
+services_fixture() {
+  new_workdir
+  mkdir repo
+  printf '%s\n' "ECOWATTSENSE_DEVICES_DATA_SOURCE=mock" "ECOWATTSENSE_DASHBOARD_DATA_SOURCE=database" > repo/.env
+  cp repo/.env before.txt
+  unset ECOWATTSENSE_DEPLOY_BRANCH
+  export FAKE_HEAD=dev FAKE_CONTAINERS=1
+  unset FAKE_NEW FAKE_DIFF
+}
+
+# Dry run first: it must say $1 and leave .env alone. Then the real run on the same state must build $1.
+# $2.. are script arguments (the mode).
+expect_services() {
+  local want="$1"
+  shift
+  run_fixture "$@" --dry-run
+  need has_text out.txt "dry run: would build $want (" || return 1
+  need cmp -s repo/.env before.txt || return 1
+  need [ ! -e repo/.env.bak ] || return 1
+  need [ "$(grep -c '^merge' git.log)" -eq 0 ] || return 1
+  run_fixture "$@"
+  need has_line docker.log "compose up -d --build $want"
+}
+
+case_front_data_key_only() {
+  services_fixture
+  write_input "ECOWATTSENSE_DEVICES_DATA_SOURCE=real"
+  expect_services "server front"
+}
+
+case_server_other_key_only() {
+  services_fixture
+  write_input "ECOWATTSENSE_DASHBOARD_DATA_SOURCE=mock"
+  expect_services "server"
+}
+
+case_front_listed_once() {
+  services_fixture
+  export FAKE_NEW=1 FAKE_DIFF="dashboard/src/app.js"
+  write_input "ECOWATTSENSE_DEVICES_DATA_SOURCE=real"
+  expect_services "front server" || return 1
+  need [ "$(grep -o 'front' docker.log | wc -l)" -eq 1 ]
+}
+
+case_mode_server_data_key() {
+  services_fixture
+  write_input "ECOWATTSENSE_DEVICES_DATA_SOURCE=real"
+  expect_services "server front" server
+}
+
+case_nothing_new_both() {
+  services_fixture
+  write_input "ECOWATTSENSE_DEVICES_DATA_SOURCE=mock"
+  run_fixture --dry-run
+  need has_text out.txt "nothing new" || return 1
+  run_fixture
+  need has_text out.txt "nothing new" || return 1
+  need [ "$(grep -c 'compose up' docker.log)" -eq 0 ]
+}
+
+case_first_run_no_env() {
+  services_fixture
+  rm -f repo/.env
+  export FAKE_CONTAINERS=0
+  write_input "ECOWATTSENSE_DEVICES_DATA_SOURCE=real"
+  run_fixture --dry-run
+  need has_text out.txt "dry run: would build all (" || return 1
+  need [ ! -e repo/.env ] || return 1
+  run_fixture
+  need has_line docker.log "compose up -d --build" || return 1
+  need has_line repo/.env "ECOWATTSENSE_DEVICES_DATA_SOURCE=real"
+}
+
+# The front build arguments of docker-compose.yml and FRONT_BUILD_KEYS must name the same keys.
+case_front_keys_match_compose() {
+  new_workdir
+  grep 'VITE_.*: \${ECOWATTSENSE_' "$HERE/../docker-compose.yml" | grep -o 'ECOWATTSENSE_[A-Z0-9_]*' | sort > compose-keys.txt
+  need [ -s compose-keys.txt ] || return 1
+  printf '%s\n' ${FRONT_BUILD_KEYS:-} | sort > script-keys.txt
+  need [ -s script-keys.txt ] || return 1
+  need cmp -s compose-keys.txt script-keys.txt
+}
+
 run_case "1 new key is appended" case_append
 run_case "2 changed value replaced in place" case_replace_in_place
 run_case "3 duplicate keys collapse" case_collapse_duplicates
@@ -319,6 +491,17 @@ run_case "17 bad branch refused, nothing fetched" case_branch_bad_refused
 run_case "18 settings file by branch" case_env_path_choice
 run_case "19 missing production file says so" case_env_file_missing_says_so
 run_case "20 production file read on main" case_production_file_read
+run_case "21 main checked out, no variable: refused" case_checkout_main_no_variable
+run_case "22 dev checked out, variable main: refused" case_checkout_dev_variable_main
+run_case "23 detached HEAD refused" case_checkout_detached
+run_case "24 matching checkout passes" case_checkout_matches
+run_case "25 data-source key rebuilds front" case_front_data_key_only
+run_case "26 other key rebuilds server only" case_server_other_key_only
+run_case "27 front listed once with code change" case_front_listed_once
+run_case "28 mode server with data-source key" case_mode_server_data_key
+run_case "29 nothing new in both runs" case_nothing_new_both
+run_case "30 first run without .env" case_first_run_no_env
+run_case "31 front keys match docker-compose.yml" case_front_keys_match_compose
 
 echo "Passed: $PASSED, failed: $FAILED"
 [ "$FAILED" -eq 0 ]
