@@ -39,7 +39,8 @@ ECOWATTSENSE_DEPLOY_BRANCH=main scripts/deploy.sh                  # deploy now
 ```
 
 - The script fetches `main`, applies `deploy/production.env` to `.env` and rebuilds only the service whose folder changed. It then fast-forwards the clone.
-- The clone must have `main` checked out. The script only fast-forwards the current branch and does not switch it.
+- A changed key `ECOWATTSENSE_DEVICES_DATA_SOURCE`, `ECOWATTSENSE_SUMMARY_DATA_SOURCE`, `ECOWATTSENSE_HISTORY_DATA_SOURCE` or `ECOWATTSENSE_SETTINGS_DATA_SOURCE` rebuilds `front`, because `docker-compose.yml` passes these keys as build arguments. Any changed key rebuilds `server`. `--dry-run` selects the same services as the real run and writes nothing.
+- The clone must have `main` checked out. The script only fast-forwards the current branch and does not switch it. It checks this first: another branch or a detached HEAD stops it with exit code 2, also with `--dry-run`. Nothing is fetched or written before that check.
 - A name that is not made of letters, digits and `. _ / -` stops the script with exit code 2, before any fetch.
 - If `deploy/production.env` is missing on the branch, the log says `env: no deploy/production.env on branch main, nothing read` and the deploy goes on with the current `.env`.
 - Secrets reach `.env` as on staging: on stdin, with the first line `# ews-env v1`. Production secrets are never sent by the staging workflow.
