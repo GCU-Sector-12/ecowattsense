@@ -1,11 +1,13 @@
 // Shows a state count and its proportion of all devices.
 import { Card, Progress, Stack, Text } from '@mantine/core'
+import StateBadge from '../StateBadge.jsx'
 
 // Stat card for one state (active, idle, unused). Tinted background, icon and
 // progress bar use the status colour. `state` is also a theme colour name.
 /**
  * Shows a state count and its proportion of all devices.
- * @param {object} props - State, icon, count, total, label and caption.
+ * @param {object} props - State, icon, count, total, caption and
+ *   label (names the progress bar).
  * @returns {JSX.Element} Rendered content.
  */
 export default function StatCard({ state, icon: Icon, count, total, label, caption }) {
@@ -17,9 +19,7 @@ export default function StatCard({ state, icon: Icon, count, total, label, capti
           {count}
         </Text>
         <div>
-          <Text fz="md" fw={500} lh={1.3}>
-            {label}
-          </Text>
+          <StateBadge state={state} size="xl" />
           <Text fz="sm" c="var(--ews-text-muted)" lh={1.3}>
             {caption}
           </Text>
