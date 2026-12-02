@@ -554,7 +554,7 @@ it('the window title bar has the minimise, maximise and close glyphs as lucide i
 it('the preview shows example values and no live claim', () => {
   renderWithMantine(<App />)
   const text = clientPreview().textContent
-  ;['Active', '8 %', '12 s', 'Mains power', 'Last sent: 2 min ago'].forEach((value) => expect(text).toContain(value))
+  ;['Active', '8.0%', '12 seconds', 'Mains', 'Last accepted by server: 2 min ago'].forEach((value) => expect(text).toContain(value))
   expect(text).not.toMatch(/live/i)
 })
 
