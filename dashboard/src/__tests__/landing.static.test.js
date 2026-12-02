@@ -1,6 +1,7 @@
-// STATIC TEST: checks the files that make the site root "/" show the legacy landing page (EWS-15).
-// Proves: nginx serves the landing page at "/" without a redirect, the landing page leads to the real "/login", and
-// the dashboard app never links to the start address "/" for its own home.
+// STATIC TEST: checks the files around the site root "/" and the old static landing page (EWS-15).
+// Proves: nginx hands "/" to the React app (no block of its own), the old static page in /legacy-demo/ is still
+// complete and leads to the real "/login", and the dashboard app never links to the start address "/" for its own home.
+// The React landing page itself is tested in landing.page.test.jsx.
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,12 +42,10 @@ function entryFiles(folder, entry) {
   return entry.isDirectory() ? sourceFiles(path) : [path]
 }
 
-it('nginx serves the legacy landing page at the exact root "/" without a redirect', () => {
+it('nginx has no block for the exact root "/": the single page app fallback serves the React landing page', () => {
   const conf = readDashboardFile('nginx.conf')
-  const block = conf.match(/location = \/ \{([^}]*)\}/)
-  expect(block).not.toBeNull()
-  expect(block[1]).toMatch(/try_files \/legacy-demo\/index\.html =404;/)
-  expect(block[1]).not.toMatch(/return 30\d/)
+  expect(conf).not.toMatch(/location = \/ \{/)
+  expect(conf).toMatch(/location \/ \{[^}]*try_files \$uri \/index\.html;/)
 })
 
 it('the landing page has no relative src or href, so it works at "/" and at /legacy-demo/', () => {
