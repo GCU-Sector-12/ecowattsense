@@ -10,6 +10,7 @@ import ComputersPage from './pages/ComputersPage.jsx'
 import ConnectPage from './pages/ConnectPage.jsx'
 import EnergyPage from './pages/EnergyPage.jsx'
 import HistoryPage from './pages/HistoryPage.jsx'
+import LandingPage from './pages/LandingPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import NotFoundPage from './pages/NotFoundPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
@@ -136,10 +137,15 @@ function takeReturnPath() {
  */
 function applyRouteGuard(session, setGuardReady) {
   const page = currentPage()
+  if (page === 'landing') {
+    // The landing page is public: no sign in is needed to read it.
+    setGuardReady(true)
+    return
+  }
   if (!session && page !== 'login') {
     // The query is kept, so a login returns to /connect?code=ABCD-EFGH and not only to /connect.
     const path = window.location.pathname + window.location.search
-    sessionStorage.setItem(RETURN_ROUTE_KEY, path === '/' ? '/dashboard' : path)
+    sessionStorage.setItem(RETURN_ROUTE_KEY, path)
     navigate('/login', { replace: true })
     setGuardReady(true)
     return
@@ -154,8 +160,10 @@ function applyRouteGuard(session, setGuardReady) {
 
 // The one list of every page: its name and its component. To add a page, add one line here.
 // The names go to resolveRoute(). It is exported so a test can check them. Reports has no page,
-// so its address is "not-found".
+// so its address is "not-found". "landing" is the public start page at "/", shown without the
+// app shell and without the sign-in guard.
 export const PAGES = {
+  landing: LandingPage,
   dashboard: DashboardPage,
   computers: ComputersPage,
   history: HistoryPage,
@@ -167,7 +175,8 @@ export const PAGES = {
 }
 
 /**
- * Shows the sidebar and the page selected by the address path.
+ * Shows the sidebar and the page selected by the address path. The landing page at "/" is
+ * shown without the sidebar and without the sign-in guard.
  * @returns {JSX.Element} The whole app.
  */
 export default function App() {
@@ -222,6 +231,9 @@ export default function App() {
   function resizeSidebar(width, finished) {
     setSidebar((current) => resizedSidebar(current, width, finished))
   }
+
+  // The landing page is public and has no sidebar, so it comes before the sign-in check.
+  if (route.page === 'landing') return <LandingPage />
 
   if (showLogin) return <LoginPage onLogin={setSession} />
 
