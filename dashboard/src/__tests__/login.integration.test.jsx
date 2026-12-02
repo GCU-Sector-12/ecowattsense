@@ -132,12 +132,12 @@ async function opensDashboardForOldSavedHashRoute() {
 }
 
 /**
- * Checks that the start address "/" is saved as /dashboard and opens the Dashboard after login.
+ * Checks that /dashboard without a session is saved as the return path and opens the Dashboard after login.
  * @returns {Promise<void>} Resolves when Dashboard is displayed at /dashboard.
  */
-async function returnsToDashboardFromStartAddress() {
+async function returnsToDashboardFromDashboardAddress() {
   const user = userEvent.setup()
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/dashboard')
   renderWithMantine(<App />)
 
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
@@ -320,7 +320,7 @@ it('redirects a protected route to login and returns there after a successful lo
 it('opens the Dashboard after a successful login when no return route is saved', opensDashboardWithoutSavedRoute)
 it('returns to the protected route when StrictMode runs the route guard twice', returnsToProtectedRouteUnderStrictMode)
 it('opens the Dashboard when the saved return route is an old hash address', opensDashboardForOldSavedHashRoute)
-it('saves the start address as /dashboard and opens the Dashboard after login', returnsToDashboardFromStartAddress)
+it('saves /dashboard as the return path and opens the Dashboard after login', returnsToDashboardFromDashboardAddress)
 it('shows the required error for incorrect credentials', showsIncorrectCredentialError)
 it('shows readable validation errors for a 422 response', showsReadableValidationError)
 it('shows the login page without the dashboard sidebar', showsLoginWithoutSidebar)

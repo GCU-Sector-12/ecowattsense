@@ -9,7 +9,7 @@ const PAGE_NAMES = Object.keys(PAGES)
 const route = (path) => resolveRoute(path, PAGE_NAMES)
 
 it('gives the page and the menu item for every address', () => {
-  expect(route('')).toEqual({ page: 'dashboard', menuKey: 'dashboard' })
+  expect(route('')).toEqual({ page: 'landing', menuKey: null })
   expect(route('dashboard')).toEqual({ page: 'dashboard', menuKey: 'dashboard' })
   expect(route('computers')).toEqual({ page: 'computers', menuKey: 'computers' })
   expect(route('energy')).toEqual({ page: 'energy', menuKey: 'energy' })
@@ -32,7 +32,7 @@ it.each(['/', '/computers', '/anything', '//'])(
   },
 )
 
-it.each(['nonsense', 'reports', 'energy/extra', 'computers/', 'computers/a/b', 'history', 'not-found'])(
+it.each(['nonsense', 'reports', 'energy/extra', 'computers/', 'computers/a/b', 'history', 'not-found', 'landing'])(
   'any other address is not found: /%s',
   (path) => {
     expect(route(path)).toEqual(NOT_FOUND)
@@ -44,7 +44,7 @@ it('a page name that App does not list is not found', () => {
 })
 
 it('every page in PAGES is a component, and each one that has its own address opens from it', () => {
-  const ownAddress = PAGE_NAMES.filter((name) => !['history', 'not-found'].includes(name))
+  const ownAddress = PAGE_NAMES.filter((name) => !['history', 'not-found', 'landing'].includes(name))
   expect(ownAddress.length).toBeGreaterThan(0)
   PAGE_NAMES.forEach((name) => expect(typeof PAGES[name]).toBe('function'))
   ownAddress.forEach((name) => expect(route(name)).toEqual({ page: name, menuKey: name }))

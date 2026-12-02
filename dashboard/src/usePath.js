@@ -8,7 +8,12 @@ const PATH_CHANGE = 'ews-pathchange'
 
 // Pages that are not an address of their own: "history" needs a computer id ("/computers/abc")
 // and "not-found" is the answer for a wrong address. So "/history" and "/not-found" are not found.
-const NOT_AN_ADDRESS = ['history', 'not-found']
+// "landing" is the start page "/": it has no address of its own either, so "/landing" is not found.
+const NOT_AN_ADDRESS = ['history', 'not-found', 'landing']
+
+// Anchors of the landing page ("/#features"). They are not old hash addresses of a page,
+// so redirectOldHash() leaves them in place.
+const LANDING_ANCHORS = ['home', 'features', 'how-it-works', 'about']
 
 /**
  * Starts listening for address changes: Back and Forward (popstate) and navigate().
@@ -71,12 +76,14 @@ export function followLink(event) {
  * Moves an old hash address to its plain path once, for example "/#computers" to "/computers",
  * so bookmarks and links from before EWS_WEB-57 still work. The old address is replaced in the
  * history, so Back does not return to it. Only the start address "/" is moved, because old
- * addresses always had the hash there; the query string is kept.
+ * addresses always had the hash there; the query string is kept. The anchors of the landing
+ * page ("/#features") stay as they are, so a shared link to a section still opens that section.
  * @returns {void}
  */
 export function redirectOldHash() {
   const { pathname, search, hash } = window.location
   if (pathname !== '/' || !hash) return
+  if (LANDING_ANCHORS.includes(hash.slice(1))) return
   // "#/computers" must not become "//computers": the browser reads that as another web site.
   const path = hash.slice(1).replace(/^\/+/, '')
   window.history.replaceState(null, '', `/${path}${search}`)
@@ -85,8 +92,8 @@ export function redirectOldHash() {
 /**
  * Turns the address into the page to show and the menu item to highlight.
  *
- * "" and "dashboard" open the Dashboard. "computers/abc" is the history page of computer
- * "abc", and Computers stays highlighted. Any other address is "not-found".
+ * "" is the public landing page, with no menu item. "dashboard" opens the Dashboard.
+ * "computers/abc" is the history page of computer "abc", and Computers stays highlighted. Any other address is "not-found".
  * We split the address by "/" so a wrong address like "energy/extra" is not accepted.
  *
  * The names of the pages are written once, in PAGES in App.jsx, and App passes them here.
@@ -101,7 +108,7 @@ export function resolveRoute(path, pageNames) {
   const [first, deviceId] = parts
   const addressPages = pageNames.filter((name) => !NOT_AN_ADDRESS.includes(name))
 
-  if (path === '') return { page: 'dashboard', menuKey: 'dashboard' }
+  if (path === '') return { page: 'landing', menuKey: null }
   if (parts.length === 2 && first === 'computers' && deviceId) {
     return { page: 'history', menuKey: 'computers', deviceId }
   }

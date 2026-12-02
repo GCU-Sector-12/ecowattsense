@@ -30,7 +30,8 @@ it('opens Settings from the path and switches to the dark theme', async () => {
   expect(document.documentElement).toHaveAttribute('data-mantine-color-scheme', 'dark')
 })
 
-it('shows the dashboard on the start address', async () => {
+it('shows the dashboard at /dashboard', async () => {
+  window.history.replaceState(null, '', '/dashboard')
   renderWithMantine(<App />)
   expect(await screen.findByRole('heading', { name: 'Welcome to EcoWattSense!' })).toBeInTheDocument()
   expect(screen.getByLabelText('Active Computers: 60%')).toBeInTheDocument()
@@ -89,7 +90,8 @@ it('has no Reports page: the menu has no Reports item and /reports is "Page not 
   expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
 })
 
-it('highlights Dashboard on the start address, and Computers on /computers', async () => {
+it('highlights Dashboard at /dashboard, and Computers on /computers', async () => {
+  window.history.replaceState(null, '', '/dashboard')
   renderWithMantine(<App />)
   expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('data-active', 'true')
 
@@ -111,6 +113,7 @@ it('opens history from a computer View link', async () => {
 })
 
 it('opens a page from a menu link without a "#" in the address', async () => {
+  window.history.replaceState(null, '', '/dashboard')
   renderWithMantine(<App />)
   await userEvent.click(screen.getByRole('link', { name: 'Energy Usage' }))
 
