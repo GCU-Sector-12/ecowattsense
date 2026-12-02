@@ -1,5 +1,5 @@
 // STATIC TEST: checks the files that make the site root "/" show the legacy landing page (EWS-15).
-// Proves: nginx redirects "/" to /legacy-demo/, the landing page leads to the real "/login", and
+// Proves: nginx serves the landing page at "/" without a redirect, the landing page leads to the real "/login", and
 // the dashboard app never links to the start address "/" for its own home.
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -41,12 +41,20 @@ function entryFiles(folder, entry) {
   return entry.isDirectory() ? sourceFiles(path) : [path]
 }
 
-it('nginx sends the exact root "/" to /legacy-demo/ with a temporary redirect', () => {
+it('nginx serves the legacy landing page at the exact root "/" without a redirect', () => {
   const conf = readDashboardFile('nginx.conf')
   const block = conf.match(/location = \/ \{([^}]*)\}/)
   expect(block).not.toBeNull()
-  expect(block[1]).toMatch(/return 302 \/legacy-demo\/;/)
-  expect(block[1]).toMatch(/absolute_redirect off;/)
+  expect(block[1]).toMatch(/try_files \/legacy-demo\/index\.html =404;/)
+  expect(block[1]).not.toMatch(/return 30\d/)
+})
+
+it('the landing page has no relative src or href, so it works at "/" and at /legacy-demo/', () => {
+  const html = readDashboardFile('public/legacy-demo/index.html')
+  const values = [...html.matchAll(/\s(?:src|href)="([^"]*)"/g)].map((match) => match[1])
+  const relative = values.filter((value) => !/^(\/|#|http|data:|mailto:)/.test(value))
+  expect(values.length).toBeGreaterThan(0)
+  expect(relative).toEqual([])
 })
 
 it('nginx keeps the single page app fallback for every other path', () => {
@@ -68,7 +76,7 @@ it('the landing page login links lead to /login', () => {
 it('the landing page keeps its in-page anchors and its style sheet', () => {
   const html = readDashboardFile('public/legacy-demo/index.html')
   expect(html).toContain('href="#features"')
-  expect(html).toContain('href="style.css"')
+  expect(html).toContain('href="/legacy-demo/style.css"')
 })
 
 it('no app source links or navigates to the start address "/" as the dashboard home', () => {
