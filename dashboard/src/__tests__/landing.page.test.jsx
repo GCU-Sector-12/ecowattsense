@@ -539,7 +539,7 @@ it('the hero preview has the labels of the Windows client window', () => {
   CLIENT_LABELS.forEach((label) => expect(text).toContain(label))
   expect(text).toContain('EcoWattSense')
   expect(text.match(/This computer/g)).toHaveLength(2)
-  expect(text).toContain('Settings')
+  expect(text).not.toContain('Settings')
   expect(text).not.toContain('Developer')
 })
 
@@ -554,8 +554,27 @@ it('the window title bar has the minimise, maximise and close glyphs as lucide i
 it('the preview shows example values and no live claim', () => {
   renderWithMantine(<App />)
   const text = clientPreview().textContent
-  ;['Active', '8.0%', '12 seconds', 'Mains', 'Last accepted by server: 2 min ago'].forEach((value) => expect(text).toContain(value))
+  ;['Active', '8.0%', '12 seconds', 'Mains'].forEach((value) => expect(text).toContain(value))
   expect(text).not.toMatch(/live/i)
+})
+
+it('the Reports card shows only what the real client shows', () => {
+  renderWithMantine(<App />)
+  const text = clientPreview().textContent
+  expect(text).toContain('Last saved: not yet connected')
+  expect(text).toContain('Last accepted by server: not yet connected')
+  expect(text).toContain('Monitoring is running. Report status fields are not yet connected.')
+  expect(text).not.toContain('min ago')
+})
+
+it('the preview sidebar has no Settings item', () => {
+  renderWithMantine(<App />)
+  expect(clientPreview().querySelector('.client-nav').textContent).toBe('This computer')
+})
+
+it('the client cards are one column on a phone', () => {
+  const body = groupedRuleBody(mediaBlock(700), '.ews-landing .client-grid')
+  expect(declared(body, 'grid-template-columns')).toBe('1fr')
 })
 
 it('is one image for assistive tools and hides its inner texts', () => {

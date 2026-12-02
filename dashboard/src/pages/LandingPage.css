@@ -141,7 +141,8 @@
 /* The Windows client window in the hero. Colours, sizes and fonts follow
    client/windows/EcoWattSense.Client.Gui/MainWindow.xaml: sidebar #123C32 (210px wide), content #F5F7FA,
    cards with radius 16 and padding 22, labels #728095, hints #52685D. It is a picture, so it takes no
-   focus and has no hover. The hero text shadow and colour are reset inside it. */
+   focus and has no hover. The hero text shadow and colour are reset inside it. The title bar and the
+   window radius imitate Windows 11 chrome and are not in the XAML. */
 .ews-landing .client-window {
   position: relative;
   z-index: 2;
@@ -283,6 +284,7 @@
   .ews-landing .client-badge { position: static; display: inline-block; margin-bottom: 10px; }
   .ews-landing .client-page-title { font-size: 22px; }
   .ews-landing .client-page-subtitle { margin-bottom: 16px; }
+  .ews-landing .client-grid { grid-template-columns: 1fr; }
   .ews-landing .client-card { padding: 14px; border-radius: 12px; }
   .ews-landing .client-value { font-size: 22px; }
   .ews-landing .client-reports-title { font-size: 16px; }
