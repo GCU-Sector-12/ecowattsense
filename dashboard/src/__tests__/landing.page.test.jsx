@@ -191,3 +191,40 @@ it('the hero image stays the shared file under /legacy-demo/', () => {
   const css = readDashboardFile('src/pages/LandingPage.css')
   expect(css).toContain("url('/legacy-demo/EcoWattSenseBg1.png')")
 })
+
+/**
+ * Returns the declarations of the first rule with this exact selector in the landing style sheet.
+ * @param {string} selector - Selector as written in the file, for example ".ews-landing .navbar".
+ * @returns {string} The text between the braces, or an empty string when the rule is missing.
+ */
+function ruleBody(selector) {
+  const css = readDashboardFile('src/pages/LandingPage.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = css.match(new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`))
+  return match ? match[1] : ''
+}
+
+it('the menu bar stays at the top while the page scrolls, above the sections', () => {
+  const body = ruleBody('.ews-landing .navbar')
+  expect(body).toMatch(/position:\s*(sticky|fixed)/)
+  expect(body).toMatch(/top:\s*0\b/)
+  expect(body).toMatch(/z-index:\s*\d+/)
+})
+
+it('the menu bar is not made static or relative again in the phone layout', () => {
+  const css = readDashboardFile('src/pages/LandingPage.css')
+  expect(css).not.toMatch(/\.navbar\s*\{[^}]*position:\s*(relative|static)/)
+})
+
+it('the menu bar has the colour of the dashboard sidebar', () => {
+  expect(ruleBody('.ews-landing .navbar')).toMatch(/background:\s*var\(--ews-green-900/)
+})
+
+it('the menu bar links and the brand use the light text colour of the sidebar', () => {
+  expect(ruleBody('.ews-landing .navbar')).toContain('var(--ews-text-on-dark')
+  expect(ruleBody('.ews-landing .navbar nav a:not(.btn):hover')).toContain('var(--ews-green-700')
+})
+
+it('the sections keep a scroll offset so a bar anchor does not hide their start', () => {
+  expect(ruleBody('.ews-landing section[id]')).toMatch(/scroll-margin-top:\s*\d+px/)
+})
