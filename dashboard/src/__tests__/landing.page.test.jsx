@@ -439,3 +439,57 @@ it('no max-width block below the phone menu one holds a nav rule, so the row nev
   const between = mediaWidths().filter((width) => width > ROW_FITS_FROM && width < PHONE_MENU_WIDTH)
   expect(between).toEqual([])
 })
+
+// Hover and focus of the landing buttons follow the dashboard (Mantine 9, verified in
+// node_modules/@mantine/core/styles.css): a filled button takes --mantine-primary-color-filled-hover
+// (line 3616), the outline and default variants take a light tint (--mantine-color-default-hover),
+// and the keyboard ring lies outside the button with a 2px offset (.mantine-focus-auto, line 588).
+const HOVER_RULES = [
+  { selector: '.ews-landing .btn:hover', variable: '--mantine-primary-color-filled-hover' },
+  { selector: '.ews-landing .secondary:hover', variable: '--mantine-color-white' },
+  { selector: '.ews-landing .cta-light:hover', variable: '--mantine-color-default-hover' },
+  { selector: '.ews-landing .navbar .btn:hover', variable: '--ews-green-700' },
+]
+const OUTSIDE_LEAF_RING_GROUPS = ['.ews-landing .hero a.btn', '.ews-landing .navbar a.btn', '.ews-landing .landing-cta a']
+
+/**
+ * Returns the declarations of the :hover rule with this exact selector.
+ * @param {string} selector - Full selector, for example ".ews-landing .btn:hover".
+ * @returns {string} The declarations, or an empty string when the rule is missing.
+ */
+function hoverBody(selector) {
+  return groupedRuleBody(topLevelCss(), selector)
+}
+
+it('every landing .btn group changes its background on :hover with the expected variable', () => {
+  HOVER_RULES.forEach(({ selector, variable }) => {
+    expect(hoverBody(selector)).toMatch(/background(-color)?:/)
+    expect(hoverBody(selector)).toContain(`var(${variable}`)
+  })
+})
+
+it('the hover rules of the landing buttons add no colour of their own', () => {
+  HOVER_RULES.forEach(({ selector }) => {
+    expect(hoverBody(selector)).not.toBe('')
+    expect(hoverBody(selector).replace(/var\([^)]*\)/g, '')).not.toMatch(/#[0-9a-f]{3,8}|rgba?\(|hsla?\(/i)
+  })
+})
+
+it('the hero, bar and call to action buttons show the leaf ring outside the button', () => {
+  OUTSIDE_LEAF_RING_GROUPS.forEach((group) => {
+    expect(focusBody(group)).toMatch(/outline:\s*2px solid var\(--ews-leaf/)
+    expect(focusBody(group)).toMatch(/outline-offset:\s*2px\s*;/)
+    expectNoOwnColour(group)
+  })
+})
+
+it('the hero text links that are not buttons keep the ring inside the edge', () => {
+  expect(focusBody('.ews-landing .hero a')).toMatch(/outline-offset:\s*-2px\s*;/)
+})
+
+it('every new hover and focus selector starts with .ews-landing', () => {
+  const selectors = [...HOVER_RULES.map((rule) => rule.selector), ...OUTSIDE_LEAF_RING_GROUPS.map((group) => `${group}:focus-visible`)]
+  selectors.forEach((selector) => expect(selector.startsWith('.ews-landing')).toBe(true))
+  const all = landingSelectors()
+  selectors.forEach((selector) => expect(all).toContain(selector))
+})
