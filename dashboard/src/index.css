@@ -1,0 +1,7 @@
+/* Global base. Colours, sizes and fonts come from static/tokens.css and src/theme.js. */
+body {
+  margin: 0;
+  font-family: var(--ews-font);
+  color: var(--ews-text);
+  background: var(--ews-page);
+}

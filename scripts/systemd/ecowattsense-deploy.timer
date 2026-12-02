@@ -1,0 +1,13 @@
+# Install: sudo cp scripts/systemd/* /etc/systemd/system/ && sudo systemctl enable --now ecowattsense-deploy.timer
+# Logs: journalctl -u ecowattsense-deploy
+[Unit]
+Description=Run the EcoWattSense staging deploy every 30 minutes
+
+[Timer]
+OnBootSec=2min
+# Fallback only. GitHub Actions starts the deploy right after a merge to dev.
+OnUnitActiveSec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
