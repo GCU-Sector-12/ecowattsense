@@ -228,3 +228,116 @@ it('the menu bar links and the brand use the light text colour of the sidebar', 
 it('the sections keep a scroll offset so a bar anchor does not hide their start', () => {
   expect(ruleBody('.ews-landing section[id]')).toMatch(/scroll-margin-top:\s*\d+px/)
 })
+
+/**
+ * Reads the landing style sheet without comments.
+ * @returns {string} The CSS text.
+ */
+function landingCss() {
+  return readDashboardFile('src/pages/LandingPage.css').replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+/**
+ * Returns the declarations of the first rule whose selector list holds this selector.
+ * Unlike ruleBody it also finds a selector that is one item of a grouped rule.
+ * @param {string} css - CSS text without comments and without at-rule blocks.
+ * @param {string} selector - One selector, for example ".ews-landing a:focus-visible".
+ * @returns {string} The text between the braces, or an empty string when no rule has it.
+ */
+function groupedRuleBody(css, selector) {
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+  const found = rules.find((rule) => rule[1].split(',').map((item) => item.trim()).includes(selector))
+  return found ? found[2] : ''
+}
+
+/**
+ * Returns the inside of the phone layout block of the landing style sheet.
+ * @returns {string} The rules between the braces of "@media (max-width: 700px)".
+ */
+function phoneBlock() {
+  const match = landingCss().match(/@media \(max-width: 700px\) \{((?:[^{}]*\{[^}]*\})*)\s*\}/)
+  return match ? match[1] : ''
+}
+
+/**
+ * Returns the landing style sheet without any @media block.
+ * @returns {string} The top level rules.
+ */
+function topLevelCss() {
+  return landingCss().replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '')
+}
+
+// What the dashboard draws for keyboard focus (verified in the sources):
+// Sidebar.module.css .link:focus-visible = 2px solid var(--ews-leaf), offset -2px (dark sidebar);
+// Mantine .mantine-focus-auto:focus-visible = 2px solid var(--mantine-primary-color-filled),
+// offset 2px (buttons and anchors on light pages; the primary colour is ews shade 6).
+const DARK_FOCUS_GROUPS = [
+  '.ews-landing .navbar a',
+  '.ews-landing .navbar button',
+  '.ews-landing .hero a',
+  '.ews-landing .landing-cta a',
+  '.ews-landing footer a',
+]
+const LIGHT_FOCUS_GROUPS = ['.ews-landing a', '.ews-landing button']
+
+/**
+ * Returns the declarations of the :focus-visible rule of a selector group.
+ * @param {string} group - Selector without the pseudo class, for example ".ews-landing a".
+ * @returns {string} The declarations, or an empty string when the rule is missing.
+ */
+function focusBody(group) {
+  return groupedRuleBody(topLevelCss(), `${group}:focus-visible`)
+}
+
+/**
+ * Checks that a group has the focus ring of the dark sidebar.
+ * @param {string} group - Selector group on a dark background.
+ * @returns {void}
+ */
+function expectDarkRing(group) {
+  expect(focusBody(group)).toMatch(/outline:\s*2px solid var\(--ews-leaf/)
+  expect(focusBody(group)).toMatch(/outline-offset:\s*-2px/)
+}
+
+/**
+ * Checks that a group has the focus ring of Mantine buttons.
+ * @param {string} group - Selector group on a light background.
+ * @returns {void}
+ */
+function expectLightRing(group) {
+  expect(focusBody(group)).toMatch(/outline:\s*2px solid var\(--mantine-primary-color-filled/)
+  expect(focusBody(group)).toMatch(/outline-offset:\s*2px/)
+}
+
+/**
+ * Checks that a focus rule holds no colour value of its own (only var() references).
+ * @param {string} group - Selector group.
+ * @returns {void}
+ */
+function expectNoOwnColour(group) {
+  expect(focusBody(group).replace(/var\([^)]*\)/g, '')).not.toMatch(/#[0-9a-f]{3,8}|rgb/i)
+}
+
+it('every link and button of the landing page has a :focus-visible rule with an outline', () => {
+  const groups = [...DARK_FOCUS_GROUPS, ...LIGHT_FOCUS_GROUPS]
+  groups.forEach((group) => expect(focusBody(group)).toMatch(/outline:\s*2px solid/))
+})
+
+it('no landing focus style reacts to a mouse click, only to :focus-visible', () => {
+  const css = landingCss()
+  expect(css).not.toMatch(/:focus\s*[,{]/)
+  expect(css).not.toMatch(/:focus-within/)
+})
+
+it('on dark backgrounds the focus ring is the dashboard sidebar ring, leaf green inside the edge', () => {
+  DARK_FOCUS_GROUPS.forEach(expectDarkRing)
+})
+
+it('on light backgrounds the focus ring is the dashboard button ring of Mantine', () => {
+  LIGHT_FOCUS_GROUPS.forEach(expectLightRing)
+})
+
+it('the focus rules add no colour of their own', () => {
+  const groups = [...DARK_FOCUS_GROUPS, ...LIGHT_FOCUS_GROUPS]
+  groups.forEach(expectNoOwnColour)
+})

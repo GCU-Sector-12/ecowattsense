@@ -40,14 +40,27 @@
 .ews-landing .navbar nav a { font-size: 14px; font-weight: 600; }
 .ews-landing .navbar nav a:not(.btn) { color: var(--ews-text-on-dark, #fff); border-radius: 8px; padding: 8px 12px; }
 .ews-landing .navbar nav a:not(.btn):hover { background-color: color-mix(in srgb, var(--ews-green-700, #255e4d) 55%, var(--ews-green-900, #133931)); }
-.ews-landing .navbar a:focus-visible,
-.ews-landing .navbar button:focus-visible { outline: 2px solid var(--ews-leaf, #50b54e); outline-offset: 2px; }
 /* Sign in is the selected item of the sidebar: green700 background, light text. */
 .ews-landing .navbar .btn { background: var(--ews-green-700, #255e4d); color: var(--ews-text-on-dark, #fff); }
 .ews-landing .navbar .btn:hover { background: color-mix(in srgb, var(--ews-green-700, #255e4d) 55%, var(--ews-green-900, #133931)); }
 .ews-landing .btn { display: inline-block; background: #0e4f3a; color: #fff; padding: 13px 22px; border-radius: 999px; border: none; cursor: pointer; font-weight: 700; }
 .ews-landing .secondary { background: transparent; border: 1px solid rgba(255, 255, 255, .4); }
-.ews-landing .mobile-menu-btn { display: none; background: none; border: 0; color: var(--ews-text-on-dark, #fff); cursor: pointer; padding: 0; }
+.ews-landing .mobile-menu-btn { display: none; background: none; border: 0; color: var(--ews-text-on-dark, #fff); cursor: pointer; padding: 4px; border-radius: 8px; }
+
+/* Keyboard focus, as in the dashboard. It shows with :focus-visible only, never after a mouse click.
+   Light backgrounds: the ring of Mantine buttons and anchors (Mantine .mantine-focus-auto, the app's
+   primary colour, 2px offset). Dark backgrounds (menu bar, hero, closing call to action, footer):
+   the ring of the dark sidebar (Sidebar.module.css .link:focus-visible, leaf green, inside the edge). */
+.ews-landing a:focus-visible,
+.ews-landing button:focus-visible { outline: 2px solid var(--mantine-primary-color-filled, #255e4d); outline-offset: 2px; }
+.ews-landing .navbar a:focus-visible,
+.ews-landing .navbar button:focus-visible,
+.ews-landing .hero a:focus-visible,
+.ews-landing .landing-cta a:focus-visible,
+.ews-landing footer a:focus-visible { outline: 2px solid var(--ews-leaf, #50b54e); outline-offset: -2px; }
+/* The dark ring sits inside the edge, so the brand link and the menu button get room for it.
+   The negative margin keeps the brand text where it was. */
+.ews-landing .logo-link { padding: 4px 8px; margin: -4px -8px; border-radius: 8px; }
 
 /* Brand icon: the same leaf as the dashboard sidebar. */
 .ews-landing .leaf-icon { color: var(--ews-leaf, #50b54e); flex: 0 0 auto; }
