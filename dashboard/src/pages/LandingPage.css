@@ -107,10 +107,15 @@
 .ews-landing .hero h1 { font-size: 64px; line-height: 1.05; margin: 24px 0; }
 .ews-landing .hero p { font-size: 18px; line-height: 1.7; color: rgba(255, 255, 255, .85); }
 .ews-landing .hero-buttons { display: flex; justify-content: center; gap: 14px; margin-top: 28px; }
+/* The hero is one column: the texts at the top, the client window under them. It starts at the top
+   (align-content: start) with 48px of room, so the texts sit higher than when the block was centred. */
 .ews-landing .hero-enhanced {
   display: grid;
-  grid-template-columns: 1.05fr .95fr;
-  gap: 52px;
+  grid-template-columns: 1fr;
+  align-content: start;
+  justify-items: start;
+  gap: 44px;
+  padding: 48px 6% 72px;
   text-align: left;
   overflow: hidden;
   position: relative;
@@ -124,8 +129,7 @@
     linear-gradient(90deg, rgba(255, 255, 255, .20) 1px, transparent 1px);
   background-size: 52px 52px;
 }
-.ews-landing .hero-copy,
-.ews-landing .hero-dashboard-preview { position: relative; z-index: 2; }
+.ews-landing .hero-copy { position: relative; z-index: 2; }
 .ews-landing .hero-enhanced .hero-content { max-width: 760px; }
 .ews-landing .hero-enhanced .hero-buttons { justify-content: flex-start; }
 .ews-landing .hero-enhanced h1 span { color: #63df8e; }
@@ -134,36 +138,81 @@
 .ews-landing .hero-mini-stats strong { font-size: 15px; }
 .ews-landing .hero-mini-stats span { font-size: 11px; color: rgba(255, 255, 255, .65); }
 
-/* Example dashboard preview in the hero */
-.ews-landing .hero-dashboard-preview {
-  width: min(520px, 100%);
-  justify-self: center;
-  padding: 24px;
-  border: 1px solid rgba(255, 255, 255, .14);
-  border-radius: 24px;
-  background: rgba(6, 39, 31, .70);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, .28);
-  backdrop-filter: blur(10px);
+/* The Windows client window in the hero. Colours, sizes and fonts follow
+   client/windows/EcoWattSense.Client.Gui/MainWindow.xaml: sidebar #123C32 (210px wide), content #F5F7FA,
+   cards with radius 16 and padding 22, labels #728095, hints #52685D. It is a picture, so it takes no
+   focus and has no hover. The hero text shadow and colour are reset inside it. */
+.ews-landing .client-window {
+  position: relative;
+  z-index: 2;
+  width: min(900px, 100%);
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .35);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #142b26;
+  text-shadow: none;
+  text-align: left;
+  background: #f5f7fa;
 }
-.ews-landing .preview-top,
-.ews-landing .preview-chart-label,
-.ews-landing .preview-device-row { display: flex; align-items: center; justify-content: space-between; }
-.ews-landing .preview-top small { color: rgba(255, 255, 255, .6); font-size: 9px; letter-spacing: 1px; }
-.ews-landing .preview-top h3 { margin: 5px 0 0; font-size: 19px; }
-.ews-landing .preview-live { color: #5ee390; font-size: 11px; font-weight: 700; }
-.ews-landing .preview-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
-.ews-landing .preview-stats div { padding: 15px; border-radius: 13px; background: rgba(255, 255, 255, .08); }
-.ews-landing .preview-stats span { display: block; color: rgba(255, 255, 255, .6); font-size: 10px; }
-.ews-landing .preview-stats strong { display: block; margin-top: 8px; font-size: 25px; }
-.ews-landing .preview-chart { margin-top: 14px; padding: 17px; border-radius: 13px; background: rgba(255, 255, 255, .06); }
-.ews-landing .preview-chart-label span { font-size: 10px; color: rgba(255, 255, 255, .6); }
-.ews-landing .preview-chart-label strong { font-size: 18px; }
-.ews-landing .preview-bars { display: flex; align-items: end; gap: 8px; height: 125px; margin-top: 15px; }
-.ews-landing .preview-bars i { flex: 1; border-radius: 4px 4px 1px 1px; background: linear-gradient(#5ee390, #208653); }
-.ews-landing .preview-device-row { margin-top: 12px; padding: 13px; border-radius: 11px; background: rgba(255, 255, 255, .07); font-size: 11px; }
-.ews-landing .preview-device-row strong { font-size: 12px; }
-.ews-landing .status { padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-.ews-landing .active-status { background: #eaf8ef; color: #219f58; }
+.ews-landing .client-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  padding-left: 12px;
+  background: #fff;
+  color: #142b26;
+}
+.ews-landing .client-titlebar-buttons { display: flex; align-items: center; gap: 0; }
+.ews-landing .client-titlebar-buttons svg { width: 46px; }
+.ews-landing .client-body { display: grid; grid-template-columns: 210px 1fr; }
+.ews-landing .client-sidebar {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 30px 22px;
+  background: #123c32;
+}
+.ews-landing .client-brand-name { font-size: 23px; font-weight: 700; color: #fff; }
+.ews-landing .client-brand-tagline { margin-top: 6px; font-size: 12px; color: #c1d8cf; }
+.ews-landing .client-nav { display: grid; gap: 8px; margin-top: 36px; margin-bottom: 36px; }
+.ews-landing .client-nav-item { padding: 16px; border-radius: 10px; font-size: 16px; font-weight: 600; color: #fff; }
+.ews-landing .client-nav-selected { background: #285e50; }
+.ews-landing .client-slogan-top { font-weight: 600; color: #fff; }
+.ews-landing .client-slogan-bottom { margin-top: 4px; color: #c1d8cf; }
+.ews-landing .client-content { position: relative; padding: 28px 16px 24px 30px; background: #f5f7fa; }
+.ews-landing .client-badge {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e5f5e8;
+  color: #123c32;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ews-landing .client-page-title { font-size: 28px; font-weight: 700; }
+.ews-landing .client-page-subtitle { margin: 8px 0 24px; font-size: 14px; color: #728095; }
+.ews-landing .client-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.ews-landing .client-card { margin: 0 14px 14px 0; padding: 22px; border-radius: 16px; background: #fff; }
+.ews-landing .client-card-green { background: #e5f5e8; }
+.ews-landing .client-card-amber { background: #fff5dc; }
+.ews-landing .client-label { margin-bottom: 10px; font-size: 14px; color: #728095; }
+.ews-landing .client-value { font-size: 30px; font-weight: 600; }
+.ews-landing .client-hint { margin-top: 10px; font-size: 12px; color: #52685d; }
+.ews-landing .client-hint-amber { color: #746746; }
+.ews-landing .client-screen { margin-top: 10px; color: #728095; }
+.ews-landing .client-cpu-track { height: 8px; margin-top: 16px; background: #e5e9ec; }
+.ews-landing .client-cpu-fill { height: 100%; background: #2fa441; }
+.ews-landing .client-reports-title { margin-bottom: 16px; font-size: 19px; font-weight: 600; }
+.ews-landing .client-reports-line { margin-bottom: 10px; }
+.ews-landing .client-reports-note { color: #728095; }
+.ews-landing .client-updated { font-size: 12px; color: #728095; }
 
 /* Sections */
 .ews-landing .section { padding: 90px 7%; background: #f5f8f6; }
@@ -201,8 +250,6 @@
 
 @media (max-width: 1000px) {
   .ews-landing .cards { grid-template-columns: repeat(2, 1fr); }
-  .ews-landing .hero-enhanced { grid-template-columns: 1fr; padding-top: 70px; }
-  .ews-landing .hero-dashboard-preview { justify-self: start; }
 }
 
 /* The menu row needs about 690 px inside the bar (88 % of the viewport), so it fits from about
@@ -226,7 +273,19 @@
   .ews-landing .hero h1 { font-size: 44px; }
   .ews-landing .cards { grid-template-columns: 1fr; }
   .ews-landing .hero-mini-stats { flex-wrap: wrap; }
-  .ews-landing .preview-stats { grid-template-columns: 1fr; }
+  .ews-landing .hero-enhanced { padding: 36px 20px 56px; }
+  .ews-landing .client-window { width: 100%; }
+  .ews-landing .client-body { grid-template-columns: 1fr; }
+  .ews-landing .client-sidebar { padding: 14px 16px; }
+  .ews-landing .client-nav,
+  .ews-landing .client-slogan { display: none; }
+  .ews-landing .client-content { padding: 16px 6px 12px 16px; }
+  .ews-landing .client-badge { position: static; display: inline-block; margin-bottom: 10px; }
+  .ews-landing .client-page-title { font-size: 22px; }
+  .ews-landing .client-page-subtitle { margin-bottom: 16px; }
+  .ews-landing .client-card { padding: 14px; border-radius: 12px; }
+  .ews-landing .client-value { font-size: 22px; }
+  .ews-landing .client-reports-title { font-size: 16px; }
   .ews-landing .process-grid,
   .ews-landing .landing-about { grid-template-columns: 1fr; }
   .ews-landing .landing-cta { margin: 0 20px 60px; flex-direction: column; align-items: flex-start; }
