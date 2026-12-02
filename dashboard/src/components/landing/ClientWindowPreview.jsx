@@ -36,7 +36,8 @@ function TitleBar() {
 
 /**
  * The dark left column: name, tagline, the navigation items and the slogan at the bottom.
- * The Developer item of the client is not shown, as it only exists in developer mode.
+ * Only "This computer" is shown, as in the live mode of the client (MainWindow.xaml: the Settings
+ * and Developer items are collapsed).
  * @returns {JSX.Element} The sidebar.
  */
 function Sidebar() {
@@ -48,7 +49,6 @@ function Sidebar() {
       </div>
       <div className="client-nav">
         <div className="client-nav-item client-nav-selected">This computer</div>
-        <div className="client-nav-item">Settings</div>
       </div>
       <div className="client-slogan">
         <div className="client-slogan-top">Save Energy,</div>
@@ -97,9 +97,9 @@ function ReportsCard() {
   return (
     <div className="client-card client-card-white client-reports">
       <div className="client-reports-title">Reports</div>
-      <div className="client-reports-line">Last saved: 1 min ago</div>
-      <div className="client-reports-line">Last accepted by server: 2 min ago</div>
-      <div className="client-reports-note">Monitoring is running.</div>
+      <div className="client-reports-line">Last saved: not yet connected</div>
+      <div className="client-reports-line">Last accepted by server: not yet connected</div>
+      <div className="client-reports-note">Monitoring is running. Report status fields are not yet connected.</div>
     </div>
   )
 }
