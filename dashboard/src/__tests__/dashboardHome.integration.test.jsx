@@ -1,5 +1,5 @@
 // INTEGRATION TEST: the dashboard home is always the path /dashboard, never "/" (EWS-15).
-// Proves: the menu item Dashboard links to /dashboard, and a visit to "/" before login returns to /dashboard.
+// Proves: the menu item Dashboard links to /dashboard, and no link in the app points to the start address "/".
 import { screen } from '@testing-library/react'
 import App from '../App.jsx'
 import { renderWithMantine } from '../test/render.jsx'
