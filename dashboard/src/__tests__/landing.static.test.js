@@ -1,0 +1,78 @@
+// STATIC TEST: checks the files that make the site root "/" show the legacy landing page (EWS-15).
+// Proves: nginx redirects "/" to /legacy-demo/, the landing page leads to the real "/login", and
+// the dashboard app never links to the start address "/" for its own home.
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const DASHBOARD = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const SRC = join(DASHBOARD, 'src')
+
+/**
+ * Reads a text file of the dashboard folder.
+ * @param {string} relative - Path inside dashboard/, for example "nginx.conf".
+ * @returns {string} The file text.
+ * @throws {Error} If the file does not exist.
+ */
+function readDashboardFile(relative) {
+  return readFileSync(join(DASHBOARD, relative), 'utf8')
+}
+
+/**
+ * Lists the app source files that are not tests, below a folder.
+ * @param {string} folder - Absolute folder path.
+ * @returns {string[]} Absolute paths of the .js and .jsx files.
+ */
+function sourceFiles(folder) {
+  const entries = readdirSync(folder, { withFileTypes: true })
+  const files = entries.flatMap((entry) => entryFiles(folder, entry))
+  return files.filter((file) => /\.jsx?$/.test(file) && !/\.test\.jsx?$/.test(file))
+}
+
+/**
+ * Gives the files of one folder entry: itself, or everything below it when it is a folder.
+ * @param {string} folder - The folder that holds the entry.
+ * @param {import('node:fs').Dirent} entry - The entry.
+ * @returns {string[]} Absolute file paths.
+ */
+function entryFiles(folder, entry) {
+  const path = join(folder, entry.name)
+  if (entry.name === '__tests__' || entry.name === 'test') return []
+  return entry.isDirectory() ? sourceFiles(path) : [path]
+}
+
+it('nginx sends the exact root "/" to /legacy-demo/ with a temporary redirect', () => {
+  const conf = readDashboardFile('nginx.conf')
+  const block = conf.match(/location = \/ \{([^}]*)\}/)
+  expect(block).not.toBeNull()
+  expect(block[1]).toMatch(/return 302 \/legacy-demo\/;/)
+  expect(block[1]).toMatch(/absolute_redirect off;/)
+})
+
+it('nginx keeps the single page app fallback for every other path', () => {
+  const conf = readDashboardFile('nginx.conf')
+  expect(conf).toMatch(/location \/ \{[^}]*try_files \$uri \/index\.html;/)
+})
+
+it('the landing page has no link to login.html or register.html', () => {
+  const html = readDashboardFile('public/legacy-demo/index.html')
+  expect(html).not.toMatch(/href="(login|register)\.html"/)
+})
+
+it('the landing page login links lead to /login', () => {
+  const html = readDashboardFile('public/legacy-demo/index.html')
+  const logins = html.match(/href="\/login"/g) ?? []
+  expect(logins.length).toBeGreaterThanOrEqual(8)
+})
+
+it('the landing page keeps its in-page anchors and its style sheet', () => {
+  const html = readDashboardFile('public/legacy-demo/index.html')
+  expect(html).toContain('href="#features"')
+  expect(html).toContain('href="style.css"')
+})
+
+it('no app source links or navigates to the start address "/" as the dashboard home', () => {
+  const pattern = /href=["'{`]\/["'}`]|navigate\(\s*['"`]\/['"`]|to=["']\/["']/
+  const offenders = sourceFiles(SRC).filter((file) => pattern.test(readFileSync(file, 'utf8')))
+  expect(offenders).toEqual([])
+})
