@@ -84,3 +84,43 @@ it('no app source links or navigates to the start address "/" as the dashboard h
   const offenders = sourceFiles(SRC).filter((file) => pattern.test(readFileSync(file, 'utf8')))
   expect(offenders).toEqual([])
 })
+
+/**
+ * Cuts every HTML comment out of a page, so a check sees only what the browser shows.
+ * @param {string} html - The page text.
+ * @returns {string} The page text without comments.
+ */
+function withoutComments(html) {
+  return html.replace(/<!--[\s\S]*?(-->|$)/g, '')
+}
+
+it('the landing page hides no content inside an HTML comment', () => {
+  const html = readDashboardFile('public/legacy-demo/index.html')
+  expect(html).not.toContain('<!--')
+  expect(html).not.toContain('-->')
+})
+
+it('the landing page shows the hero dashboard preview outside comments', () => {
+  const html = withoutComments(readDashboardFile('public/legacy-demo/index.html'))
+  expect(html).toContain('class="hero-dashboard-preview"')
+})
+
+it.each(['features', 'how-it-works', 'about'])('the landing page shows the section id "%s" outside comments', (id) => {
+  const html = withoutComments(readDashboardFile('public/legacy-demo/index.html'))
+  expect(html).toContain(`id="${id}"`)
+})
+
+it('every in-page anchor of the landing page has a target id that is not commented out', () => {
+  const html = withoutComments(readDashboardFile('public/legacy-demo/index.html'))
+  const anchors = [...html.matchAll(/href="#([^"]+)"/g)].map((match) => match[1])
+  const missing = anchors.filter((id) => !html.includes(`id="${id}"`))
+  expect(anchors.length).toBeGreaterThan(0)
+  expect(missing).toEqual([])
+})
+
+const REMOVED_FALSE_CLAIMS = ['● Live', '824 W', '77 W', 'Get Started', 'Smarter', 'Live monitoring', 'live readings']
+
+it.each(REMOVED_FALSE_CLAIMS)('the landing page no longer contains the false claim "%s"', (claim) => {
+  const html = readDashboardFile('public/legacy-demo/index.html')
+  expect(html).not.toContain(claim)
+})
