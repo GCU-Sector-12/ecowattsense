@@ -78,10 +78,19 @@ it('the landing page keeps its in-page anchors and its style sheet', () => {
   expect(html).toContain('href="/legacy-demo/style.css"')
 })
 
+// The one allowed link to "/": the "Back to home" link of the login page, which opens the public landing page.
+const LOGIN_PAGE = join(SRC, 'pages', 'LoginPage.jsx')
+
 it('no app source links or navigates to the start address "/" as the dashboard home', () => {
   const pattern = /href=["'{`]\/["'}`]|navigate\(\s*['"`]\/['"`]|to=["']\/["']/
-  const offenders = sourceFiles(SRC).filter((file) => pattern.test(readFileSync(file, 'utf8')))
+  const others = sourceFiles(SRC).filter((file) => file !== LOGIN_PAGE)
+  const offenders = others.filter((file) => pattern.test(readFileSync(file, 'utf8')))
   expect(offenders).toEqual([])
+})
+
+it('the login page has exactly one link to "/", the Back to home link', () => {
+  const links = readFileSync(LOGIN_PAGE, 'utf8').match(/href=["'{`]\/["'}`]/g) ?? []
+  expect(links).toHaveLength(1)
 })
 
 /**
