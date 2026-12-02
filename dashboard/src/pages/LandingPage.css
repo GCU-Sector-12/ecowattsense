@@ -58,8 +58,10 @@
 .ews-landing .navbar a:focus-visible,
 .ews-landing .navbar button:focus-visible,
 .ews-landing .hero a:focus-visible,
-.ews-landing .landing-cta a:focus-visible,
 .ews-landing footer a:focus-visible { outline: 2px solid var(--ews-leaf, #50b54e); outline-offset: -2px; }
+/* The white button of the closing call to action: the ring lies outside it, on the dark card
+   (leaf on #0b4030 is 4.5:1). Inside the button it would lie on white (2.61:1). */
+.ews-landing .landing-cta a:focus-visible { outline: 2px solid var(--ews-leaf, #50b54e); outline-offset: 2px; }
 /* The dark ring sits inside the edge, so the brand link and the menu button get room for it.
    The negative margin keeps the brand text where it was. */
 .ews-landing .logo-link { padding: 4px 8px; margin: -4px -8px; border-radius: 8px; }
@@ -189,10 +191,10 @@
   .ews-landing .hero-dashboard-preview { justify-self: start; }
 }
 
-@media (max-width: 700px) {
+/* The menu row needs about 690 px inside the bar (88 % of the viewport), so it fits from about
+   784 px. Below 800 px the phone menu takes over, so the row never runs past the right edge. */
+@media (max-width: 800px) {
   .ews-landing .navbar nav a:not(.btn) { display: none; }
-  .ews-landing .hero h1 { font-size: 44px; }
-  .ews-landing .cards { grid-template-columns: 1fr; }
   .ews-landing .mobile-menu-btn { display: block; }
   .ews-landing .navbar nav {
     display: none;
@@ -204,6 +206,11 @@
   }
   .ews-landing .navbar nav.mobile-open { display: flex; }
   .ews-landing .navbar nav a { display: block !important; }
+}
+
+@media (max-width: 700px) {
+  .ews-landing .hero h1 { font-size: 44px; }
+  .ews-landing .cards { grid-template-columns: 1fr; }
   .ews-landing .hero-mini-stats { flex-wrap: wrap; }
   .ews-landing .preview-stats { grid-template-columns: 1fr; }
   .ews-landing .process-grid,
