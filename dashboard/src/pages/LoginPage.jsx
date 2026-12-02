@@ -1,9 +1,10 @@
 // Admin login page used by App.jsx when no authenticated session exists.
 import { useState } from 'react'
-import { Alert, Button, Center, Group, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
-import { Leaf } from 'lucide-react'
+import { Alert, Anchor, Button, Center, Group, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
+import { ArrowLeft, Leaf } from 'lucide-react'
 import { login } from '../auth/api.js'
 import { createSampleSession } from '../auth/sampleSession.js'
+import { followLink } from '../usePath.js'
 
 /**
  * Shows the admin login form and starts the dashboard session after API authentication.
@@ -44,7 +45,23 @@ export default function LoginPage({ onLogin }) {
   }
 
   return (
-    <Center mih="100vh" px="md" py="xl" bg="var(--ews-page)">
+    <Center mih="100vh" px="md" py="xl" bg="var(--ews-page)" pos="relative">
+      {/* Placed in the top left corner, out of the layout, so the login card does not move. */}
+      <Anchor
+        href="/"
+        onClick={followLink}
+        pos="absolute"
+        top={6}
+        left="md"
+        fz="sm"
+        fw={500}
+        c="var(--ews-green-700)"
+        underline="hover"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+      >
+        <ArrowLeft size={16} aria-hidden="true" />
+        Back to home
+      </Anchor>
       <Paper
         w="100%"
         maw={430}
