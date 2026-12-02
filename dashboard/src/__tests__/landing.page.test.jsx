@@ -191,3 +191,251 @@ it('the hero image stays the shared file under /legacy-demo/', () => {
   const css = readDashboardFile('src/pages/LandingPage.css')
   expect(css).toContain("url('/legacy-demo/EcoWattSenseBg1.png')")
 })
+
+/**
+ * Returns the declarations of the first rule with this exact selector in the landing style sheet.
+ * @param {string} selector - Selector as written in the file, for example ".ews-landing .navbar".
+ * @returns {string} The text between the braces, or an empty string when the rule is missing.
+ */
+function ruleBody(selector) {
+  const css = readDashboardFile('src/pages/LandingPage.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = css.match(new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`))
+  return match ? match[1] : ''
+}
+
+it('the menu bar stays at the top while the page scrolls, above the sections', () => {
+  const body = ruleBody('.ews-landing .navbar')
+  expect(body).toMatch(/position:\s*(sticky|fixed)/)
+  expect(body).toMatch(/top:\s*0\b/)
+  expect(body).toMatch(/z-index:\s*\d+/)
+})
+
+it('the menu bar is not made static or relative again in the phone layout', () => {
+  const css = readDashboardFile('src/pages/LandingPage.css')
+  expect(css).not.toMatch(/\.navbar\s*\{[^}]*position:\s*(relative|static)/)
+})
+
+it('the menu bar has the colour of the dashboard sidebar', () => {
+  expect(ruleBody('.ews-landing .navbar')).toMatch(/background:\s*var\(--ews-green-900/)
+})
+
+it('the menu bar links and the brand use the light text colour of the sidebar', () => {
+  expect(ruleBody('.ews-landing .navbar')).toContain('var(--ews-text-on-dark')
+  expect(ruleBody('.ews-landing .navbar nav a:not(.btn):hover')).toContain('var(--ews-green-700')
+})
+
+it('the sections keep a scroll offset so a bar anchor does not hide their start', () => {
+  expect(ruleBody('.ews-landing section[id]')).toMatch(/scroll-margin-top:\s*\d+px/)
+})
+
+/**
+ * Reads the landing style sheet without comments.
+ * @returns {string} The CSS text.
+ */
+function landingCss() {
+  return readDashboardFile('src/pages/LandingPage.css').replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+/**
+ * Returns the declarations of the first rule whose selector list holds this selector.
+ * Unlike ruleBody it also finds a selector that is one item of a grouped rule.
+ * @param {string} css - CSS text without comments and without at-rule blocks.
+ * @param {string} selector - One selector, for example ".ews-landing a:focus-visible".
+ * @returns {string} The text between the braces, or an empty string when no rule has it.
+ */
+function groupedRuleBody(css, selector) {
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+  const found = rules.find((rule) => rule[1].split(',').map((item) => item.trim()).includes(selector))
+  return found ? found[2] : ''
+}
+
+/**
+ * Returns the inside of one max-width block of the landing style sheet.
+ * @param {number} width - The max-width of the block in px, for example 800.
+ * @returns {string} The rules between the braces, or an empty string when there is no such block.
+ */
+function mediaBlock(width) {
+  const match = landingCss().match(new RegExp(`@media \\(max-width: ${width}px\\) \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`))
+  return match ? match[1] : ''
+}
+
+// The menu row needs about 690 px inside the bar (88 % of the viewport), so it fits from about
+// 784 px. The phone menu must start at a width that is not below this limit.
+const ROW_FITS_FROM = 784
+const PHONE_MENU_WIDTH = 800
+const NAV_RULES = [
+  '.ews-landing .navbar nav a:not(.btn)',
+  '.ews-landing .mobile-menu-btn',
+  '.ews-landing .navbar nav',
+  '.ews-landing .navbar nav.mobile-open',
+  '.ews-landing .navbar nav a',
+]
+
+/**
+ * Returns the inside of the phone menu block of the landing style sheet.
+ * @returns {string} The rules between the braces of "@media (max-width: 800px)".
+ */
+function phoneBlock() {
+  return mediaBlock(PHONE_MENU_WIDTH)
+}
+
+/**
+ * Lists every max-width of an @media block of the landing style sheet.
+ * @returns {number[]} The widths in px.
+ */
+function mediaWidths() {
+  return [...landingCss().matchAll(/@media \(max-width: (\d+)px\)/g)].map((match) => Number(match[1]))
+}
+
+/**
+ * Returns the landing style sheet without any @media block.
+ * @returns {string} The top level rules.
+ */
+function topLevelCss() {
+  return landingCss().replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '')
+}
+
+// What the dashboard draws for keyboard focus (verified in the sources):
+// Sidebar.module.css .link:focus-visible = 2px solid var(--ews-leaf), offset -2px (dark sidebar);
+// Mantine .mantine-focus-auto:focus-visible = 2px solid var(--mantine-primary-color-filled),
+// offset 2px (buttons and anchors on light pages; the primary colour is ews shade 6).
+const DARK_FOCUS_GROUPS = [
+  '.ews-landing .navbar a',
+  '.ews-landing .navbar button',
+  '.ews-landing .hero a',
+  '.ews-landing .landing-cta a',
+  '.ews-landing footer a',
+]
+// The white button of the closing call to action sits on the dark card, so its ring lies outside
+// the button (offset 2px, leaf on #0b4030 is 4.5:1). Inside, the ring would lie on white (2.61:1).
+const OUTSIDE_RING_GROUPS = ['.ews-landing .landing-cta a']
+const LIGHT_FOCUS_GROUPS = ['.ews-landing a', '.ews-landing button']
+
+/**
+ * Returns the declarations of the :focus-visible rule of a selector group.
+ * @param {string} group - Selector without the pseudo class, for example ".ews-landing a".
+ * @returns {string} The declarations, or an empty string when the rule is missing.
+ */
+function focusBody(group) {
+  return groupedRuleBody(topLevelCss(), `${group}:focus-visible`)
+}
+
+/**
+ * Checks that a group has the focus ring of the dark sidebar.
+ * @param {string} group - Selector group on a dark background.
+ * @returns {void}
+ */
+function expectDarkRing(group) {
+  expect(focusBody(group)).toMatch(/outline:\s*2px solid var\(--ews-leaf/)
+  const offset = OUTSIDE_RING_GROUPS.includes(group) ? '2px' : '-2px'
+  expect(focusBody(group)).toMatch(new RegExp(`outline-offset:\\s*${offset}\\s*;`))
+}
+
+/**
+ * Checks that a group has the focus ring of Mantine buttons.
+ * @param {string} group - Selector group on a light background.
+ * @returns {void}
+ */
+function expectLightRing(group) {
+  expect(focusBody(group)).toMatch(/outline:\s*2px solid var\(--mantine-primary-color-filled/)
+  expect(focusBody(group)).toMatch(/outline-offset:\s*2px/)
+}
+
+/**
+ * Checks that a focus rule holds no colour value of its own (only var() references).
+ * @param {string} group - Selector group.
+ * @returns {void}
+ */
+function expectNoOwnColour(group) {
+  expect(focusBody(group).replace(/var\([^)]*\)/g, '')).not.toMatch(/#[0-9a-f]{3,8}|rgb/i)
+}
+
+it('every link and button of the landing page has a :focus-visible rule with an outline', () => {
+  const groups = [...DARK_FOCUS_GROUPS, ...LIGHT_FOCUS_GROUPS]
+  groups.forEach((group) => expect(focusBody(group)).toMatch(/outline:\s*2px solid/))
+})
+
+it('no landing focus style reacts to a mouse click, only to :focus-visible', () => {
+  const css = landingCss()
+  expect(css).not.toMatch(/:focus\s*[,{]/)
+  expect(css).not.toMatch(/:focus-within/)
+})
+
+it('on dark backgrounds the focus ring is the dashboard sidebar ring, leaf green inside the edge', () => {
+  DARK_FOCUS_GROUPS.forEach(expectDarkRing)
+})
+
+it('on light backgrounds the focus ring is the dashboard button ring of Mantine', () => {
+  LIGHT_FOCUS_GROUPS.forEach(expectLightRing)
+})
+
+it('the focus rules add no colour of their own', () => {
+  const groups = [...DARK_FOCUS_GROUPS, ...LIGHT_FOCUS_GROUPS]
+  groups.forEach(expectNoOwnColour)
+})
+
+/**
+ * Reads one property from a block of declarations.
+ * @param {string} body - Declarations, for example "color: red; gap: 4px".
+ * @param {string} property - Property name.
+ * @returns {string} The value without the semicolon, or an empty string when it is not set.
+ */
+function declared(body, property) {
+  const match = body.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`))
+  return match ? match[1].trim() : ''
+}
+
+/**
+ * Reads the value a property has in the phone layout: the value of the rule in the phone block
+ * when it sets the property, else the value of the rule at the top level.
+ * @param {string} selector - Selector of the rule.
+ * @param {string} property - Property name.
+ * @returns {string} The value, or an empty string when neither rule sets it.
+ */
+function phoneValue(selector, property) {
+  const inPhone = declared(groupedRuleBody(phoneBlock(), selector), property)
+  return inPhone || declared(groupedRuleBody(topLevelCss(), selector), property)
+}
+
+it('the bar links keep the old row width: the gap plus both paddings equal the old 28px spacing', () => {
+  const gap = parseInt(declared(ruleBody('.ews-landing .navbar nav'), 'gap'), 10)
+  const padding = declared(ruleBody('.ews-landing .navbar nav a:not(.btn)'), 'padding')
+  const sideRoom = parseInt(padding.split(/\s+/)[1], 10)
+  expect(gap + 2 * sideRoom).toBe(28)
+})
+
+it('the bar link texts do not wrap, so the row cannot break between 784 and 920 px', () => {
+  expect(declared(ruleBody('.ews-landing .navbar nav a'), 'white-space')).toBe('nowrap')
+})
+
+it('in the phone layout the menu drops down in the sidebar colour with a green700 edge', () => {
+  const block = phoneBlock()
+  expect(block).not.toBe('')
+  const nav = groupedRuleBody(block, '.ews-landing .navbar nav')
+  expect(declared(nav, 'background')).toContain('var(--ews-green-900')
+  expect(declared(nav, 'border')).toContain('var(--ews-green-700')
+})
+
+it('in the phone layout the menu button is shown and has the light text colour', () => {
+  expect(phoneValue('.ews-landing .mobile-menu-btn', 'display')).toBe('block')
+  expect(phoneValue('.ews-landing .mobile-menu-btn', 'color')).toContain('var(--ews-text-on-dark')
+})
+
+it('in the phone layout the Sign in button has the green700 background and the light text colour', () => {
+  expect(phoneValue('.ews-landing .navbar .btn', 'background')).toContain('var(--ews-green-700')
+  expect(phoneValue('.ews-landing .navbar .btn', 'color')).toContain('var(--ews-text-on-dark')
+})
+
+it('the phone menu starts at 800px, not below the width where the menu row stops fitting', () => {
+  expect(PHONE_MENU_WIDTH).toBeGreaterThanOrEqual(ROW_FITS_FROM)
+  expect(mediaWidths()).toContain(PHONE_MENU_WIDTH)
+  NAV_RULES.forEach((selector) => expect(groupedRuleBody(mediaBlock(PHONE_MENU_WIDTH), selector)).not.toBe(''))
+})
+
+it('no max-width block below the phone menu one holds a nav rule, so the row never overflows', () => {
+  const lower = mediaWidths().filter((width) => width < PHONE_MENU_WIDTH)
+  lower.forEach((width) => NAV_RULES.forEach((selector) => expect(groupedRuleBody(mediaBlock(width), selector)).toBe('')))
+  const between = mediaWidths().filter((width) => width > ROW_FITS_FROM && width < PHONE_MENU_WIDTH)
+  expect(between).toEqual([])
+})

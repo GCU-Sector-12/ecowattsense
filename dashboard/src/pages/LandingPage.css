@@ -19,17 +19,59 @@
 .ews-landing a { text-decoration: none; color: inherit; }
 
 /* Header and navigation */
-.ews-landing .navbar { height: 86px; padding: 0 6%; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #e4ebe6; background: #fff; }
+/* The bar stays at the top while the page scrolls. It has the colour of the dashboard sidebar
+   (Sidebar.module.css .sidebar). The variables come from static/tokens.css. */
+.ews-landing .navbar {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  height: 86px;
+  padding: 0 6%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--ews-green-900, #133931);
+  color: var(--ews-text-on-dark, #fff);
+}
 .ews-landing .logo { font-size: 22px; font-weight: 800; }
 .ews-landing .logo-link { display: inline-flex; align-items: center; gap: 8px; }
-.ews-landing .navbar nav { display: flex; align-items: center; gap: 28px; }
-.ews-landing .navbar nav a { font-size: 14px; font-weight: 600; }
+/* The old spacing between links was 28px. A link now has 12px of room on each side for its hover and
+   focus area, so the gap is 28 - 2 * 12 = 4px and the row keeps its old width. */
+.ews-landing .navbar nav { display: flex; align-items: center; gap: 4px; }
+/* Links on the dark bar: the colours of the sidebar links (Sidebar.module.css .link). */
+.ews-landing .navbar nav a { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.ews-landing .navbar nav a:not(.btn) { color: var(--ews-text-on-dark, #fff); border-radius: 8px; padding: 8px 12px; }
+.ews-landing .navbar nav a:not(.btn):hover { background-color: color-mix(in srgb, var(--ews-green-700, #255e4d) 55%, var(--ews-green-900, #133931)); }
+/* Sign in is the selected item of the sidebar: green700 background, light text. */
+.ews-landing .navbar .btn { background: var(--ews-green-700, #255e4d); color: var(--ews-text-on-dark, #fff); }
+.ews-landing .navbar .btn:hover { background: color-mix(in srgb, var(--ews-green-700, #255e4d) 55%, var(--ews-green-900, #133931)); }
 .ews-landing .btn { display: inline-block; background: #0e4f3a; color: #fff; padding: 13px 22px; border-radius: 999px; border: none; cursor: pointer; font-weight: 700; }
 .ews-landing .secondary { background: transparent; border: 1px solid rgba(255, 255, 255, .4); }
-.ews-landing .mobile-menu-btn { display: none; background: none; border: 0; color: #0e4f3a; cursor: pointer; padding: 0; }
+.ews-landing .mobile-menu-btn { display: none; background: none; border: 0; color: var(--ews-text-on-dark, #fff); cursor: pointer; padding: 4px; border-radius: 8px; }
+
+/* Keyboard focus, as in the dashboard. It shows with :focus-visible only, never after a mouse click.
+   Light backgrounds: the ring of Mantine buttons and anchors (Mantine .mantine-focus-auto, the app's
+   primary colour, 2px offset). Dark backgrounds (menu bar, hero, closing call to action, footer):
+   the ring of the dark sidebar (Sidebar.module.css .link:focus-visible, leaf green, inside the edge). */
+.ews-landing a:focus-visible,
+.ews-landing button:focus-visible { outline: 2px solid var(--mantine-primary-color-filled, #255e4d); outline-offset: 2px; }
+.ews-landing .navbar a:focus-visible,
+.ews-landing .navbar button:focus-visible,
+.ews-landing .hero a:focus-visible,
+.ews-landing footer a:focus-visible { outline: 2px solid var(--ews-leaf, #50b54e); outline-offset: -2px; }
+/* The white button of the closing call to action: the ring lies outside it, on the dark card
+   (leaf on #0b4030 is 4.5:1). Inside the button it would lie on white (2.61:1). */
+.ews-landing .landing-cta a:focus-visible { outline: 2px solid var(--ews-leaf, #50b54e); outline-offset: 2px; }
+/* The dark ring sits inside the edge, so the brand link and the menu button get room for it.
+   The negative margin keeps the brand text where it was. */
+.ews-landing .logo-link { padding: 4px 8px; margin: -4px -8px; border-radius: 8px; }
 
 /* Brand icon: the same leaf as the dashboard sidebar. */
 .ews-landing .leaf-icon { color: var(--ews-leaf, #50b54e); flex: 0 0 auto; }
+
+/* A bar link to a section must show the start of the section, not hide it under the bar.
+   86px is the height of .navbar. */
+.ews-landing section[id] { scroll-margin-top: 86px; }
 
 /* Hero */
 .ews-landing .hero {
@@ -149,22 +191,26 @@
   .ews-landing .hero-dashboard-preview { justify-self: start; }
 }
 
-@media (max-width: 700px) {
+/* The menu row needs about 690 px inside the bar (88 % of the viewport), so it fits from about
+   784 px. Below 800 px the phone menu takes over, so the row never runs past the right edge. */
+@media (max-width: 800px) {
   .ews-landing .navbar nav a:not(.btn) { display: none; }
-  .ews-landing .hero h1 { font-size: 44px; }
-  .ews-landing .cards { grid-template-columns: 1fr; }
   .ews-landing .mobile-menu-btn { display: block; }
-  .ews-landing .navbar { position: relative; }
   .ews-landing .navbar nav {
     display: none;
     position: absolute;
-    left: 18px; right: 18px; top: 76px;
-    padding: 15px; background: #fff; border: 1px solid #e1e8e3; border-radius: 12px;
-    box-shadow: 0 15px 35px rgba(0, 0, 0, .08);
+    left: 18px; right: 18px; top: 90px;
+    padding: 15px; background: var(--ews-green-900, #133931); border: 1px solid var(--ews-green-700, #255e4d); border-radius: 12px;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, .25);
     flex-direction: column; align-items: stretch; z-index: 100;
   }
   .ews-landing .navbar nav.mobile-open { display: flex; }
   .ews-landing .navbar nav a { display: block !important; }
+}
+
+@media (max-width: 700px) {
+  .ews-landing .hero h1 { font-size: 44px; }
+  .ews-landing .cards { grid-template-columns: 1fr; }
   .ews-landing .hero-mini-stats { flex-wrap: wrap; }
   .ews-landing .preview-stats { grid-template-columns: 1fr; }
   .ews-landing .process-grid,
