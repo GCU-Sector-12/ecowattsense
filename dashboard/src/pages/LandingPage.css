@@ -45,7 +45,7 @@
 /* Sign in is the selected item of the sidebar: green700 background, light text. */
 .ews-landing .navbar .btn { background: var(--ews-green-700, #255e4d); color: var(--ews-text-on-dark, #fff); }
 .ews-landing .navbar .btn:hover { background: color-mix(in srgb, var(--ews-green-700, #255e4d) 55%, var(--ews-green-900, #133931)); }
-.ews-landing .btn { display: inline-block; background: #0e4f3a; color: #fff; padding: 13px 22px; border-radius: 999px; border: none; cursor: pointer; font-weight: 700; }
+.ews-landing .btn { display: inline-block; background: var(--mantine-primary-color-filled, #255e4d); color: #fff; padding: 13px 22px; border-radius: 999px; border: none; cursor: pointer; font-weight: 700; }
 .ews-landing .secondary { background: transparent; border: 1px solid rgba(255, 255, 255, .4); }
 /* Hover, as the dashboard buttons (Mantine Button, node_modules/@mantine/core/styles.css line 3616).
    A filled button takes the filled hover colour of the primary colour. The bordered button takes a light

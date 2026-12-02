@@ -468,6 +468,14 @@ it('every landing .btn group changes its background on :hover with the expected 
   })
 })
 
+// The base of a filled landing button is the dashboard filled colour (ews[6]), so the Mantine hover
+// colour (ews[7]) is a visible step. A base of #0e4f3a gave a contrast of about 1.03:1 to the hover.
+it('the base of the filled landing button is the dashboard filled colour, so the hover is a visible step', () => {
+  const base = hoverBody('.ews-landing .btn')
+  expect(declared(base, 'background')).toContain('var(--mantine-primary-color-filled,')
+  expect(base).not.toMatch(/#0e4f3a/i)
+})
+
 it('the hover rules of the landing buttons add no colour of their own', () => {
   HOVER_RULES.forEach(({ selector }) => {
     expect(hoverBody(selector)).not.toBe('')
