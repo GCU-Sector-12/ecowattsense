@@ -341,3 +341,55 @@ it('the focus rules add no colour of their own', () => {
   const groups = [...DARK_FOCUS_GROUPS, ...LIGHT_FOCUS_GROUPS]
   groups.forEach(expectNoOwnColour)
 })
+
+/**
+ * Reads one property from a block of declarations.
+ * @param {string} body - Declarations, for example "color: red; gap: 4px".
+ * @param {string} property - Property name.
+ * @returns {string} The value without the semicolon, or an empty string when it is not set.
+ */
+function declared(body, property) {
+  const match = body.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+)`))
+  return match ? match[1].trim() : ''
+}
+
+/**
+ * Reads the value a property has in the phone layout: the value of the rule in the phone block
+ * when it sets the property, else the value of the rule at the top level.
+ * @param {string} selector - Selector of the rule.
+ * @param {string} property - Property name.
+ * @returns {string} The value, or an empty string when neither rule sets it.
+ */
+function phoneValue(selector, property) {
+  const inPhone = declared(groupedRuleBody(phoneBlock(), selector), property)
+  return inPhone || declared(groupedRuleBody(topLevelCss(), selector), property)
+}
+
+it('the bar links keep the old row width: the gap plus both paddings equal the old 28px spacing', () => {
+  const gap = parseInt(declared(ruleBody('.ews-landing .navbar nav'), 'gap'), 10)
+  const padding = declared(ruleBody('.ews-landing .navbar nav a:not(.btn)'), 'padding')
+  const sideRoom = parseInt(padding.split(/\s+/)[1], 10)
+  expect(gap + 2 * sideRoom).toBe(28)
+})
+
+it('the bar link texts do not wrap, so the row cannot break between 784 and 920 px', () => {
+  expect(declared(ruleBody('.ews-landing .navbar nav a'), 'white-space')).toBe('nowrap')
+})
+
+it('in the phone layout the menu drops down in the sidebar colour with a green700 edge', () => {
+  const block = phoneBlock()
+  expect(block).not.toBe('')
+  const nav = groupedRuleBody(block, '.ews-landing .navbar nav')
+  expect(declared(nav, 'background')).toContain('var(--ews-green-900')
+  expect(declared(nav, 'border')).toContain('var(--ews-green-700')
+})
+
+it('in the phone layout the menu button is shown and has the light text colour', () => {
+  expect(phoneValue('.ews-landing .mobile-menu-btn', 'display')).toBe('block')
+  expect(phoneValue('.ews-landing .mobile-menu-btn', 'color')).toContain('var(--ews-text-on-dark')
+})
+
+it('in the phone layout the Sign in button has the green700 background and the light text colour', () => {
+  expect(phoneValue('.ews-landing .navbar .btn', 'background')).toContain('var(--ews-green-700')
+  expect(phoneValue('.ews-landing .navbar .btn', 'color')).toContain('var(--ews-text-on-dark')
+})

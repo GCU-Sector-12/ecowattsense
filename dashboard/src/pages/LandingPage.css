@@ -35,9 +35,11 @@
 }
 .ews-landing .logo { font-size: 22px; font-weight: 800; }
 .ews-landing .logo-link { display: inline-flex; align-items: center; gap: 8px; }
-.ews-landing .navbar nav { display: flex; align-items: center; gap: 28px; }
+/* The old spacing between links was 28px. A link now has 12px of room on each side for its hover and
+   focus area, so the gap is 28 - 2 * 12 = 4px and the row keeps its old width. */
+.ews-landing .navbar nav { display: flex; align-items: center; gap: 4px; }
 /* Links on the dark bar: the colours of the sidebar links (Sidebar.module.css .link). */
-.ews-landing .navbar nav a { font-size: 14px; font-weight: 600; }
+.ews-landing .navbar nav a { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .ews-landing .navbar nav a:not(.btn) { color: var(--ews-text-on-dark, #fff); border-radius: 8px; padding: 8px 12px; }
 .ews-landing .navbar nav a:not(.btn):hover { background-color: color-mix(in srgb, var(--ews-green-700, #255e4d) 55%, var(--ews-green-900, #133931)); }
 /* Sign in is the selected item of the sidebar: green700 background, light text. */
