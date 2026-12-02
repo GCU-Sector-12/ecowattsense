@@ -45,6 +45,9 @@ it('opens the landing page and leaves the login page when the link is clicked', 
   expect(window.location.pathname).toBe('/')
   expect(screen.queryByRole('heading', { name: 'Welcome back' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Back to home' })).toBeNull()
+  // The landing page itself must be on screen, not a blank or not-found render.
+  expect(document.querySelector('.ews-landing')).not.toBeNull()
+  expect(document.title).toBe('EcoWattSense | Computer Energy Monitoring')
 })
 
 it('shows the link when the guard shows the login page for a protected address', async () => {
