@@ -54,7 +54,8 @@
    The bar button Sign in keeps its sidebar hover above. */
 .ews-landing .btn:hover { background: var(--mantine-primary-color-filled-hover, #1c4b3e); }
 .ews-landing .secondary:hover { background: color-mix(in srgb, var(--mantine-color-white, #fff) 12%, transparent); }
-.ews-landing .cta-light:hover { background: var(--mantine-color-default-hover, #f8f9fa); }
+/* Fixed light hover for the white call to action: --mantine-color-default-hover turns dark grey in the dark scheme, which would hide the dark text. */
+.ews-landing .cta-light:hover { background: var(--mantine-color-gray-0, #f8f9fa); }
 .ews-landing .mobile-menu-btn { display: none; background: none; border: 0; color: var(--ews-text-on-dark, #fff); cursor: pointer; padding: 4px; border-radius: 8px; }
 
 /* Keyboard focus, as in the dashboard. It shows with :focus-visible only, never after a mouse click.

@@ -447,7 +447,7 @@ it('no max-width block below the phone menu one holds a nav rule, so the row nev
 const HOVER_RULES = [
   { selector: '.ews-landing .btn:hover', variable: '--mantine-primary-color-filled-hover' },
   { selector: '.ews-landing .secondary:hover', variable: '--mantine-color-white' },
-  { selector: '.ews-landing .cta-light:hover', variable: '--mantine-color-default-hover' },
+  { selector: '.ews-landing .cta-light:hover', variable: '--mantine-color-gray-0' },
   { selector: '.ews-landing .navbar .btn:hover', variable: '--ews-green-700' },
 ]
 const OUTSIDE_LEAF_RING_GROUPS = ['.ews-landing .hero a.btn', '.ews-landing .navbar a.btn', '.ews-landing .landing-cta a']
