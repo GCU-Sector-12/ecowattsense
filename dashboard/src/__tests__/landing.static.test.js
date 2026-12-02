@@ -117,3 +117,10 @@ it('every in-page anchor of the landing page has a target id that is not comment
   expect(anchors.length).toBeGreaterThan(0)
   expect(missing).toEqual([])
 })
+
+const REMOVED_FALSE_CLAIMS = ['● Live', '824 W', '77 W', 'Get Started', 'Smarter', 'Live monitoring', 'live readings']
+
+it.each(REMOVED_FALSE_CLAIMS)('the landing page no longer contains the false claim "%s"', (claim) => {
+  const html = readDashboardFile('public/legacy-demo/index.html')
+  expect(html).not.toContain(claim)
+})
