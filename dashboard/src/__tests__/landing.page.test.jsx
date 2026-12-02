@@ -251,12 +251,41 @@ function groupedRuleBody(css, selector) {
 }
 
 /**
- * Returns the inside of the phone layout block of the landing style sheet.
- * @returns {string} The rules between the braces of "@media (max-width: 700px)".
+ * Returns the inside of one max-width block of the landing style sheet.
+ * @param {number} width - The max-width of the block in px, for example 800.
+ * @returns {string} The rules between the braces, or an empty string when there is no such block.
+ */
+function mediaBlock(width) {
+  const match = landingCss().match(new RegExp(`@media \\(max-width: ${width}px\\) \\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`))
+  return match ? match[1] : ''
+}
+
+// The menu row needs about 690 px inside the bar (88 % of the viewport), so it fits from about
+// 784 px. The phone menu must start at a width that is not below this limit.
+const ROW_FITS_FROM = 784
+const PHONE_MENU_WIDTH = 800
+const NAV_RULES = [
+  '.ews-landing .navbar nav a:not(.btn)',
+  '.ews-landing .mobile-menu-btn',
+  '.ews-landing .navbar nav',
+  '.ews-landing .navbar nav.mobile-open',
+  '.ews-landing .navbar nav a',
+]
+
+/**
+ * Returns the inside of the phone menu block of the landing style sheet.
+ * @returns {string} The rules between the braces of "@media (max-width: 800px)".
  */
 function phoneBlock() {
-  const match = landingCss().match(/@media \(max-width: 700px\) \{((?:[^{}]*\{[^}]*\})*)\s*\}/)
-  return match ? match[1] : ''
+  return mediaBlock(PHONE_MENU_WIDTH)
+}
+
+/**
+ * Lists every max-width of an @media block of the landing style sheet.
+ * @returns {number[]} The widths in px.
+ */
+function mediaWidths() {
+  return [...landingCss().matchAll(/@media \(max-width: (\d+)px\)/g)].map((match) => Number(match[1]))
 }
 
 /**
@@ -278,6 +307,9 @@ const DARK_FOCUS_GROUPS = [
   '.ews-landing .landing-cta a',
   '.ews-landing footer a',
 ]
+// The white button of the closing call to action sits on the dark card, so its ring lies outside
+// the button (offset 2px, leaf on #0b4030 is 4.5:1). Inside, the ring would lie on white (2.61:1).
+const OUTSIDE_RING_GROUPS = ['.ews-landing .landing-cta a']
 const LIGHT_FOCUS_GROUPS = ['.ews-landing a', '.ews-landing button']
 
 /**
@@ -296,7 +328,8 @@ function focusBody(group) {
  */
 function expectDarkRing(group) {
   expect(focusBody(group)).toMatch(/outline:\s*2px solid var\(--ews-leaf/)
-  expect(focusBody(group)).toMatch(/outline-offset:\s*-2px/)
+  const offset = OUTSIDE_RING_GROUPS.includes(group) ? '2px' : '-2px'
+  expect(focusBody(group)).toMatch(new RegExp(`outline-offset:\\s*${offset}\\s*;`))
 }
 
 /**
@@ -392,4 +425,17 @@ it('in the phone layout the menu button is shown and has the light text colour',
 it('in the phone layout the Sign in button has the green700 background and the light text colour', () => {
   expect(phoneValue('.ews-landing .navbar .btn', 'background')).toContain('var(--ews-green-700')
   expect(phoneValue('.ews-landing .navbar .btn', 'color')).toContain('var(--ews-text-on-dark')
+})
+
+it('the phone menu starts at 800px, not below the width where the menu row stops fitting', () => {
+  expect(PHONE_MENU_WIDTH).toBeGreaterThanOrEqual(ROW_FITS_FROM)
+  expect(mediaWidths()).toContain(PHONE_MENU_WIDTH)
+  NAV_RULES.forEach((selector) => expect(groupedRuleBody(mediaBlock(PHONE_MENU_WIDTH), selector)).not.toBe(''))
+})
+
+it('no max-width block below the phone menu one holds a nav rule, so the row never overflows', () => {
+  const lower = mediaWidths().filter((width) => width < PHONE_MENU_WIDTH)
+  lower.forEach((width) => NAV_RULES.forEach((selector) => expect(groupedRuleBody(mediaBlock(width), selector)).toBe('')))
+  const between = mediaWidths().filter((width) => width > ROW_FITS_FROM && width < PHONE_MENU_WIDTH)
+  expect(between).toEqual([])
 })
