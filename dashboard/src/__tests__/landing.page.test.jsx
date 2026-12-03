@@ -501,3 +501,134 @@ it('every new hover and focus selector starts with .ews-landing', () => {
   const all = landingSelectors()
   selectors.forEach((selector) => expect(all).toContain(selector))
 })
+
+// The hero shows a preview that looks like the Windows client window (EWS-15). The labels, colours
+// and sizes come from client/windows/EcoWattSense.Client.Gui/MainWindow.xaml.
+const CLIENT_PREVIEW_LABEL = 'EcoWattSense Windows client, example data'
+const CLIENT_LABELS = [
+  'Computer Energy Monitor',
+  'Save Energy,',
+  'A Greener Tomorrow',
+  "Your computer's activity and monitoring status.",
+  'User activity',
+  'Based on mouse and keyboard inactivity',
+  'CPU usage',
+  'Time since last input',
+  'No input does not always mean wasted energy.',
+  'Power source',
+  'Reports',
+  'Example data',
+]
+
+/** @returns {HTMLElement} The Windows client preview of the hero. */
+function clientPreview() {
+  return screen.getByRole('img', { name: CLIENT_PREVIEW_LABEL })
+}
+
+it('no longer shows the old "Today at a glance" card of the hero', () => {
+  renderWithMantine(<App />)
+  const text = document.body.textContent
+  expect(text).not.toContain('Today at a glance')
+  expect(text).not.toContain('4.8 kWh')
+  expect(document.querySelector('.hero-dashboard-preview')).toBeNull()
+})
+
+it('the hero preview has the labels of the Windows client window', () => {
+  renderWithMantine(<App />)
+  const text = clientPreview().textContent
+  CLIENT_LABELS.forEach((label) => expect(text).toContain(label))
+  expect(text).toContain('EcoWattSense')
+  expect(text.match(/This computer/g)).toHaveLength(2)
+  expect(text).not.toContain('Settings')
+  expect(text).not.toContain('Developer')
+})
+
+it('the window title bar has the minimise, maximise and close glyphs as lucide icons', () => {
+  renderWithMantine(<App />)
+  const bar = clientPreview().querySelector('.client-titlebar')
+  expect(bar.querySelector('svg.lucide-minus')).not.toBeNull()
+  expect(bar.querySelector('svg.lucide-square')).not.toBeNull()
+  expect(bar.querySelector('svg.lucide-x')).not.toBeNull()
+})
+
+it('the preview shows example values and no live claim', () => {
+  renderWithMantine(<App />)
+  const text = clientPreview().textContent
+  ;['Active', '8.0%', '12 seconds', 'Mains'].forEach((value) => expect(text).toContain(value))
+  expect(text).not.toMatch(/live/i)
+})
+
+it('the Reports card shows only what the real client shows', () => {
+  renderWithMantine(<App />)
+  const text = clientPreview().textContent
+  expect(text).toContain('Last saved: not yet connected')
+  expect(text).toContain('Last accepted by server: not yet connected')
+  expect(text).toContain('Monitoring is running. Report status fields are not yet connected.')
+  expect(text).not.toContain('min ago')
+})
+
+it('the preview sidebar has no Settings item', () => {
+  renderWithMantine(<App />)
+  expect(clientPreview().querySelector('.client-nav').textContent).toBe('This computer')
+})
+
+it('the client cards are one column on a phone', () => {
+  const body = groupedRuleBody(mediaBlock(700), '.ews-landing .client-grid')
+  expect(declared(body, 'grid-template-columns')).toBe('1fr')
+})
+
+it('is one image for assistive tools and hides its inner texts', () => {
+  renderWithMantine(<App />)
+  const preview = clientPreview()
+  expect(preview).toHaveAttribute('role', 'img')
+  const inner = preview.firstElementChild
+  expect(inner).toHaveAttribute('aria-hidden', 'true')
+  expect(preview.children).toHaveLength(1)
+  expect(screen.queryByRole('heading', { name: 'This computer' })).toBeNull()
+})
+
+it('comes after the hero buttons and the mini stats in the page order', () => {
+  renderWithMantine(<App />)
+  const buttons = document.querySelector('#home .hero-buttons')
+  const stats = document.querySelector('#home .hero-mini-stats')
+  const after = Node.DOCUMENT_POSITION_FOLLOWING
+  expect(buttons.compareDocumentPosition(clientPreview()) & after).toBeTruthy()
+  expect(stats.compareDocumentPosition(clientPreview()) & after).toBeTruthy()
+})
+
+it('has no emoji inside the client window preview', () => {
+  renderWithMantine(<App />)
+  expect(clientPreview().textContent).not.toMatch(EMOJI)
+})
+
+it('the sidebar of the client window has the client background #123C32', () => {
+  expect(ruleBody('.ews-landing .client-sidebar')).toMatch(/background:\s*#123c32/i)
+  expect(ruleBody('.ews-landing .client-window')).toContain('Segoe UI')
+})
+
+it('the client window cards use the client card colours and radius', () => {
+  const body = ruleBody('.ews-landing .client-card')
+  expect(body).toMatch(/border-radius:\s*16px/)
+  expect(body).toMatch(/padding:\s*22px/)
+  expect(ruleBody('.ews-landing .client-content')).toMatch(/background:\s*#f5f7fa/i)
+})
+
+it('the client window styles are in the landing style sheet and every selector starts with .ews-landing', () => {
+  const selectors = landingSelectors()
+  expect(selectors).toContain('.ews-landing .client-window')
+  expect(selectors).toContain('.ews-landing .client-sidebar')
+  expect(selectors.filter((selector) => !selector.startsWith('.ews-landing'))).toEqual([])
+  expect(selectors.filter((selector) => selector.includes('hero-dashboard-preview') || selector.includes('.preview-'))).toEqual([])
+})
+
+it('the hero is one column that starts at the top, so the texts sit higher', () => {
+  const body = ruleBody('.ews-landing .hero-enhanced')
+  expect(declared(body, 'grid-template-columns')).toBe('1fr')
+  expect(declared(body, 'align-content')).toBe('start')
+  expect(declared(body, 'padding')).toMatch(/^4\dpx/)
+})
+
+it('the client window is at most 900px wide and shrinks on a phone', () => {
+  expect(declared(ruleBody('.ews-landing .client-window'), 'width')).toBe('min(900px, 100%)')
+  expect(groupedRuleBody(mediaBlock(700), '.ews-landing .client-window')).not.toBe('')
+})
