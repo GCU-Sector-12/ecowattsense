@@ -1,7 +1,7 @@
 // Renders a state label, count and percentage of all devices.
 import { Box, Card, Center, Group, Stack, Text } from '@mantine/core'
 import { DonutChart } from '@mantine/charts'
-import StatusDot from './StatusDot.jsx'
+import StateBadge from '../StateBadge.jsx'
 import { stateColors, stateLabels } from '../data/ui.js'
 import { statusPercentages } from './statusPercentages.js'
 
@@ -9,17 +9,14 @@ const STATES = ['active', 'idle', 'unused', 'no_data']
 
 // Every state keeps its word and count, including a zero-count state.
 /**
- * Renders one legend row: dot, state word, count and share in percent.
+ * Renders one legend row: state badge, count and share in percent.
  * @param {object} props - State key, device count and whole percent for that state.
  * @returns {JSX.Element} Rendered content.
  */
 function LegendRow({ state, count, percent }) {
   return (
     <Group component="li" justify="space-between" wrap="nowrap" gap="md">
-      <Group gap="xs" wrap="nowrap">
-        <StatusDot state={state} size={16} />
-        <Text fz="sm">{stateLabels[state]}</Text>
-      </Group>
+      <StateBadge state={state} size="md" />
       <Text fz="sm" style={{ whiteSpace: 'nowrap' }}>
         <Text span fw={700}>{count}</Text>{' '}
         <Text span c="var(--ews-text-muted)">({percent}%)</Text>
